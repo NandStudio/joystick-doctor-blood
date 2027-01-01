@@ -1,0 +1,18 @@
+namespace pad_io.drivers
+
+pub shareable extern service Drivers {
+    fn present(which: u32) -> u32 = "jd_driver_present"
+    fn page(which: u32) -> u32 = "jd_driver_page"
+}
+
+/// The two drivers by Nefarius that the virtual controller relies on.
+@derive(Copy, Eq, Show) pub enum Driver { ViGEmBus, HidHide }
+
+priv fn Driver.index(d: Driver) -> u32 { match d { .ViGEmBus => 0, .HidHide => 1 } }
+
+pub fn Driver.name(d: Driver) -> str { match d { .ViGEmBus => "ViGEmBus", .HidHide => "HidHide" } }
+
+pub fn Driver.installed(d: Driver) -> bool needs { Drivers } { Drivers.present(d.index()) != 0 }
+
+/// Opens the official download page in the browser. Returns false when Windows refuses.
+pub fn Driver.open_page(d: Driver) -> bool needs { Drivers } { Drivers.page(d.index()) != 0 }

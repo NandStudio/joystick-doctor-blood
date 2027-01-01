@@ -6,7 +6,9 @@ priv const MIN_WIDTH: f32 = 960.0
 priv const MIN_HEIGHT: f32 = 640.0
 
 @derive(Copy, Eq) pub enum Win { Main }
-@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg }, Calibration { msg: joystick_doctor.screens.CalibrationMsg } }
+@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg }, Calibration { msg: joystick_doctor.screens.CalibrationMsg }
+    System { msg: joystick_doctor.screens.SystemMsg }
+}
 
 /// What the window draws. The reader thread never touches it.
 pub struct App {
@@ -16,6 +18,7 @@ pub struct App {
     pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {}
     pub curves: joystick_doctor.screens.Curves = joystick_doctor.screens.Curves {}
     pub calibration: joystick_doctor.screens.CalibrationView = joystick_doctor.screens.CalibrationView {}
+    pub system: joystick_doctor.screens.System = joystick_doctor.screens.System {}
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
@@ -32,6 +35,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 .Calibration => joystick_doctor.screens.calibration(
                     mut v, p, a.lang, area, a.calibration, a.curves.cal, a.diagnosis.now
                 ) { msg => Msg.Calibration { msg } }
+                .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
             }
         }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now)
@@ -47,9 +51,17 @@ pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<
 priv fn tick(
     mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>
-) {
+) needs { pad_io.drivers.Drivers } {
     a.diagnosis.now = joystick_doctor.session.look(latest)
-    output.with { mut o => o.cal = a.curves.cal }
+    output.with { mut o =>
+        o.cal = a.curves.cal
+        a.system.wanted = o.wanted
+        a.system.status = o.status
+    }
+    if a.at == .System {
+        a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()
+        a.system.hide = pad_io.drivers.Driver.HidHide.installed()
+    }
     measuring.with { mut m =>
         a.diagnosis.phase = m.run.phase
         a.diagnosis.remaining_ns = m.run.remaining_ns(std.perf.now_ns())
@@ -84,7 +96,7 @@ pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, mut cmds: ui.Cmds<Msg>
-) {
+) needs { pad_io.drivers.Drivers } {
     match msg {
         .Tick => tick(mut a, latest, measuring, output)
         .Go { to } => {
@@ -94,6 +106,13 @@ pub fn App.update(
         }
         .Curves { msg } => a.curves.update(msg)
         .Calibration { msg } => calibrate(mut a, msg, measuring)
+        .System { msg } => match msg {
+            .Turn { on } => {
+                output.with { mut o => { o.wanted = on; if on { o.status = .Off } } }
+                a.system.wanted = on
+            }
+            .Download { driver } => { let _ = driver.open_page() }
+        }
         .Diagnosis { msg } => match msg {
             .Start => {
                 a.diagnosis.result = .None
@@ -120,7 +139,7 @@ pub fn run(
     latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>,
     lang: joystick_doctor.text.Lang, fonts: Option<str>
-) -> bool needs { ui.WindowHost } {
+) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers } {
     let a = App { lang }
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()

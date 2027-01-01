@@ -137,7 +137,7 @@ test "a slider moves by one hundredth with the arrows and bends the plotted poin
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     let (x, before) = a.curves.live(a.diagnosis.now.state)
-    for _ in 0..8 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..9 { press(mut w, mut a, mut sh, .Tab) }
     assert focus_ring(mut w, a, mut sh) >= 1.5
     press(mut w, mut a, mut sh, .Right)
     assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
@@ -155,7 +155,7 @@ test "dragging a slider sets the value under the pointer" {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    for _ in 0..8 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..9 { press(mut w, mut a, mut sh, .Tab) }
     let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
     let r = w.slab.shown.presented[i]
     let y = r.y + r.h * 0.5
@@ -171,7 +171,7 @@ test "the arrows go round the sidebar" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Tab)
-    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Diagnosis] {
+    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .System, .Diagnosis] {
         press(mut w, mut a, mut sh, .Down)
         assert a.at == s
     }
@@ -198,7 +198,7 @@ priv fn sees(a: App) -> str {
 }
 
 test "a guided calibration ends with the limits Python finds" {
-    provide { std.sys.SystemFs } {
+    provide { std.sys.SystemFs, pad_io.drivers.Drivers } {
         let file = std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/guided.json"))?
         let cases: Vec<GuideRow> = std.json.decode<Vec<GuideRow>>(file)?
         let latest = std.sync.Mutex.new(open_pad())
@@ -243,4 +243,42 @@ test "Escape leaves the guide" {
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Escape)
     assert !a.calibration.active
+}
+
+test "without the bus the button gives way to the reason and the official page" {
+    let a = App { at: .System, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    let without = sees(a)
+    assert !without.contains("Turn on the virtual controller")
+    assert without.contains("ViGEmBus is missing.")
+    assert without.contains("Open the ViGEmBus download page")
+    a.system.bus = true
+    let with = sees(a)
+    assert with.contains("Turn on the virtual controller")
+    assert with.contains("some games see two controllers")
+    assert !with.contains("Open the ViGEmBus download page")
+}
+
+test "the button asks for the virtual controller and gives it back" {
+    provide { pad_io.drivers.Drivers } {
+        let latest = std.sync.Mutex.new(open_pad())
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output { status: .PadLost })
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { at: .System }
+        a.update(.System { msg: .Turn { on: true } }, latest, measuring, output, mut cmds)
+        let asked = output.with { mut o => o.wanted && o.status == joystick_doctor.session.OutputStatus.Off }
+        output.with { mut o => o.status = .On { slot: 1 } }
+        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.system.bus = true
+        let on = sees(a)
+        a.update(.System { msg: .Turn { on: false } }, latest, measuring, output, mut cmds)
+        let stopped = output.with { mut o => !o.wanted }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        assert asked
+        assert on.contains("Games see it as controller 2.")
+        assert on.contains("Turn it off")
+        assert stopped
+    }
 }

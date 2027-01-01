@@ -1,4 +1,4 @@
-/// Everything that needs C: controllers, the ViGEmBus driver, a precise timer, the built-in fonts and the system language.
+/// Everything that needs C: controllers, the ViGEmBus driver, a precise timer, the built-in fonts, the system language and which drivers are installed.
 Package {
     name: "pad_io"
     version: "0.1.0"
@@ -7,6 +7,6 @@ Package {
     deps: [Dep { name: "pad_core" }]
     ffi: Ffi {
         symbols: ["jd_*", "vigem_*"]
-        windows: Link { c_sources: ["native/xinput.c", "native/timer.c", "native/fonts.c", "native/language.c", "vendor/vigem/ViGEmClient.cpp"], include_dirs: ["vendor/vigem"], libs: ["setupapi"] }
+        windows: Link { c_sources: ["native/xinput.c", "native/timer.c", "native/fonts.c", "native/language.c", "native/drivers.c", "vendor/vigem/ViGEmClient.cpp"], include_dirs: ["vendor/vigem"], libs: ["setupapi", "shell32"] }
     }
 }

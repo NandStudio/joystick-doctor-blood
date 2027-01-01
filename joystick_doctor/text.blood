@@ -16,9 +16,12 @@ pub enum Key {
     LeftTitle, RightTitle, CircleBody, TriggersTitle, TriggersBody, ButtonsTitle,
     ButtonsBody, RestReading, CircleReading, Missing, AllAnswered, StillMoving,
     LeftShort, RightShort, TriggerShort, BothShort, Limits, Center
+    System, SystemDetail, VirtualPad, TurnOn, TurnOff, VirtualOff,
+    VirtualOn, VirtualLost, VirtualNeedsPad, VirtualFailed, BusSilent, BusNeeded,
+    TwoPads, Installed, NotInstalled, BusPurpose, HidePurpose, Download
 }
 
-pub const KEYS: [Key; 76] = [
+pub const KEYS: [Key; 94] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -31,6 +34,9 @@ pub const KEYS: [Key; 76] = [
     .LeftTitle, .RightTitle, .CircleBody, .TriggersTitle, .TriggersBody, .ButtonsTitle,
     .ButtonsBody, .RestReading, .CircleReading, .Missing, .AllAnswered, .StillMoving,
     .LeftShort, .RightShort, .TriggerShort, .BothShort, .Limits, .Center
+    .System, .SystemDetail, .VirtualPad, .TurnOn, .TurnOff, .VirtualOff,
+    .VirtualOn, .VirtualLost, .VirtualNeedsPad, .VirtualFailed, .BusSilent, .BusNeeded,
+    .TwoPads, .Installed, .NotInstalled, .BusPurpose, .HidePurpose, .Download
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -111,6 +117,24 @@ priv fn both(k: Key) -> (str, str) {
         .BothShort => ("LT and RT did not reach the stop.", "LT y RT no llegaron al tope.")
         .Limits => ("From {value} to {name}", "De {value} a {name}")
         .Center => ("Center {value}", "Centro {value}")
+        .System => ("System", "Sistema")
+        .SystemDetail => ("What the virtual controller needs to work.", "Lo que necesita el mando virtual para funcionar.")
+        .VirtualPad => ("Virtual controller", "Mando virtual")
+        .TurnOn => ("Turn on the virtual controller", "Encender el mando virtual")
+        .TurnOff => ("Turn it off", "Apagarlo")
+        .VirtualOff => ("Off. Turn it on and games receive your calibrated controller.", "Apagado. Al encenderlo, los juegos reciben tu mando ya calibrado.")
+        .VirtualOn => ("On. Games see it as controller {value}.", "Encendido. Los juegos lo ven como mando {value}.")
+        .VirtualLost => ("It turned off because your controller was disconnected.", "Se apagó porque tu mando se desconectó.")
+        .VirtualNeedsPad => ("Connect a controller to turn it on.", "Conecta un mando para encenderlo.")
+        .VirtualFailed => ("Windows did not create it. Error {value}.", "Windows no lo creó. Error {value}.")
+        .BusSilent => ("ViGEmBus is installed but does not answer. Restart Windows and try again.", "ViGEmBus está instalado pero no responde. Reinicia Windows y prueba otra vez.")
+        .BusNeeded => ("ViGEmBus is missing. Install it to create the virtual controller.", "Falta ViGEmBus. Instálalo para crear el mando virtual.")
+        .TwoPads => ("While it is on, some games see two controllers: yours and the virtual one.", "Mientras está encendido, algunos juegos ven dos mandos: el tuyo y el virtual.")
+        .Installed => ("Installed", "Instalado")
+        .NotInstalled => ("Not installed", "No instalado")
+        .BusPurpose => ("Creates the virtual controller that games see.", "Crea el mando virtual que ven los juegos.")
+        .HidePurpose => ("Can hide your controller so games only see the virtual one. This app does not use it yet.", "Puede ocultar tu mando para que los juegos solo vean el virtual. Esta app todavía no lo usa.")
+        .Download => ("Open the {value} download page", "Abrir la página de descarga de {value}")
     }
 }
 
