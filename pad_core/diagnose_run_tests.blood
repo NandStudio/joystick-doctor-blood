@@ -1,0 +1,43 @@
+namespace pad_core
+
+priv const SECOND: u64 = 1000000000
+
+test "the run goes through its three phases in 12 seconds" {
+    let run = DiagnoseRun.new()
+    assert !run.running()
+    run.start(5 * SECOND)
+    for i in 0..121u64 {
+        let t = 5 * SECOND + i * SECOND / 10
+        let want: Option<Phase> = if i <= 30 { .Some(.Rest) } else if i <= 80 { .Some(.Range) } else { .Some(.Triggers) }
+        assert run.phase == want
+        let deep = i > 80
+        run.feed(PadState {
+            lx: if i > 30 && i <= 80 { 1.0 } else { 0.0 }, rx: if i > 30 && i <= 80 { 1.0 } else { 0.0 }
+            lt: if deep { 1.0 } else { 0.0 }, rt: if deep { 1.0 } else { 0.0 }, at_ns: t
+        })
+    }
+    assert !run.running()
+    let .Some(d) = run.take_result() else { assert false; return }
+    assert d.score == 100
+    assert d.advice[0] == Advice.NoChange
+    assert run.take_result() is .None
+}
+
+test "the remaining time counts down inside a phase" {
+    let run = DiagnoseRun.new()
+    assert run.remaining_ns(0) == 0
+    run.start(SECOND)
+    assert run.remaining_ns(SECOND) == 3 * SECOND
+    assert run.remaining_ns(3 * SECOND) == SECOND
+    assert run.remaining_ns(90 * SECOND) == 0
+}
+
+test "a cancelled run leaves no result" {
+    let run = DiagnoseRun.new()
+    run.start(0)
+    run.feed(PadState { at_ns: 1 })
+    run.cancel()
+    assert !run.running()
+    run.feed(PadState { at_ns: 20 * SECOND })
+    assert run.take_result() is .None
+}

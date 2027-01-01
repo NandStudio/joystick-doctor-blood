@@ -1,0 +1,65 @@
+namespace pad_core
+
+/// What the person is asked to do, in order.
+@derive(Copy, Eq, Show)
+pub enum Phase { Rest, Range, Triggers }
+
+pub fn Phase.length_ns(p: Phase) -> u64 {
+    match p { .Rest => 3000000000, .Range => 5000000000, .Triggers => 4000000000 }
+}
+
+/// A 12 second measurement, driven by the time stamped on each reading.
+pub struct DiagnoseRun {
+    pub phase: Option<Phase> = .None
+    priv began_ns: u64 = 0
+    priv rest: Vec<PadState> = []
+    priv motion: Vec<PadState> = []
+    priv triggers: Vec<PadState> = []
+    priv result: Option<Diagnosis> = .None
+}
+
+pub fn DiagnoseRun.new() -> DiagnoseRun { DiagnoseRun {} }
+
+pub fn DiagnoseRun.running(r: DiagnoseRun) -> bool { r.phase is .Some(_) }
+
+pub fn DiagnoseRun.start(mut r: DiagnoseRun, now_ns: u64) {
+    r.cancel()
+    r.phase = .Some(.Rest)
+    r.began_ns = now_ns
+}
+
+pub fn DiagnoseRun.cancel(mut r: DiagnoseRun) {
+    r.phase = .None
+    r.rest.clear()
+    r.motion.clear()
+    r.triggers.clear()
+    r.result = .None
+}
+
+pub fn DiagnoseRun.remaining_ns(r: DiagnoseRun, now_ns: u64) -> u64 {
+    let .Some(p) = r.phase else { return 0 }
+    let end = r.began_ns + p.length_ns()
+    if now_ns < end { end - now_ns } else { 0 }
+}
+
+pub fn DiagnoseRun.feed(mut r: DiagnoseRun, s: PadState) {
+    let .Some(p) = r.phase else { return }
+    match p {
+        .Rest => r.rest.push(s)
+        .Range => r.motion.push(s)
+        .Triggers => r.triggers.push(s)
+    }
+    if r.remaining_ns(s.at_ns) > 0 { return }
+    r.began_ns = s.at_ns
+    match p {
+        .Rest => r.phase = .Some(.Range)
+        .Range => r.phase = .Some(.Triggers)
+        .Triggers => {
+            r.phase = .None
+            r.result = .Some(analyze(r.rest, r.motion, r.triggers))
+        }
+    }
+}
+
+/// The finished diagnosis, once.
+pub fn DiagnoseRun.take_result(mut r: DiagnoseRun) -> Option<Diagnosis> { std.mem.replace(mut r.result, .None) }
