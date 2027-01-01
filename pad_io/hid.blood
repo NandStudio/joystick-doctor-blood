@@ -6,6 +6,7 @@ pub struct Handle { priv raw: u64 }
 pub shareable extern service Hid {
     fn list(mut out: [u8]) -> std.ffi.CSize = "jd_hid_list"
     fn stamp() -> u32 = "jd_hid_stamp"
+    fn instance(path: [u8], mut out: [u8]) -> std.ffi.CSize = "jd_hid_instance"
     fn open(path: [u8]) -> Option<Handle> = "jd_hid_open"
     fn read(h: Handle, mut out: [u8], wait_ms: i32) -> i32 = "jd_hid_read"
     fn write(h: Handle, data: [u8]) -> i32 = "jd_hid_write"
@@ -40,4 +41,11 @@ pub fn list() -> Vec<HidInfo> needs { Hid } {
     if size > bytes.len() { bytes = std.Vec.filled(size, 0u8); size = Hid.list(mut bytes).to_u64() }
     bytes.truncate(if size < bytes.len() { size } else { bytes.len() })
     parse_list(std.text.from_utf8_lossy(bytes))
+}
+
+/// The name HidHide knows a device by. Empty when it is gone.
+pub fn instance_id(path: str) -> str needs { Hid } {
+    let out: [u8; 1024] = [0; 1024]
+    let n = Hid.instance(std.bytes.of_str(path), mut out).to_u64()
+    std.text.from_utf8_lossy(out[0..n])
 }

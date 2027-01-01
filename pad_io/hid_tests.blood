@@ -33,3 +33,22 @@ test "a DualShock 4 is found, opened and read, and its loss is noticed" {
         assert gone
     }
 }
+
+@tag("driver") @timeout(ms: 8000)
+test "a device has the name that its path spells" {
+    provide { Hid, pad_io.vigem.Vigem } {
+        let pad = pad_io.vigem.open_ds4()?
+        let path = ""
+        let end = std.perf.now_ns() + 3000000000
+        while path.is_empty() && std.perf.now_ns() < end {
+            for d in list() { if d.vendor == 0x054C && d.product == 0x05C4 { path = d.path.clone() } }
+        }
+        let name = instance_id(path)
+        pad.close()
+        let spelled = ""
+        for part in path.replace("\\\\?\\", "").split("{") { if spelled.is_empty() { spelled = part.replace("#", "\\") } }
+        assert name.starts_with("HID\\VID_054C&PID_05C4")
+        assert "${name.lower()}\\" == spelled.lower()
+        assert instance_id("nothing").is_empty()
+    }
+}

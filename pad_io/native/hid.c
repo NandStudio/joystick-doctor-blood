@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <windows.h>
+#include <devpropdef.h>
 #include <cfgmgr32.h>
 #include <hidapi.h>
 #include <hidapi_winapi.h>
@@ -64,4 +65,18 @@ uint32_t jd_hid_stamp(void) {
         for (ULONG i = 0; i < size; i++) sum = (sum ^ list[i]) * 16777619u;
     free(list);
     return sum;
+}
+
+// The name HidHide knows a device by, from its path. Both are UTF-8; returns the bytes written.
+size_t jd_hid_instance(const uint8_t *path, size_t len, uint8_t *out, size_t cap) {
+    static const DEVPROPKEY id = {{0x78C34FC8, 0x104A, 0x4ACA, {0x9E, 0xA4, 0x52, 0x4D, 0x52, 0x99, 0x6E, 0x57}}, 256};
+    wchar_t wide[512], name[MAX_DEVICE_ID_LEN + 1];
+    int n = len && len < 511 ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)path, (int)len, wide, 511) : 0;
+    if (n == 0) return 0;
+    wide[n] = 0;
+    ULONG size = sizeof name;
+    DEVPROPTYPE type = 0;
+    if (CM_Get_Device_Interface_PropertyW(wide, &id, &type, (PBYTE)name, &size, 0) != CR_SUCCESS || type != DEVPROP_TYPE_STRING) return 0;
+    int wrote = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)out, (int)cap, NULL, NULL);
+    return wrote > 0 ? (size_t)wrote - 1 : 0;
 }
