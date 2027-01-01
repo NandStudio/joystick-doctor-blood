@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include <wchar.h>
 #include <windows.h>
 #include <shellapi.h>
 
@@ -71,4 +72,13 @@ size_t jd_windows_version(uint8_t *out, size_t cap) {
     if (!ask || ask(&v) != 0) return 0;
     int n = snprintf((char *)out, cap, "%lu.%lu.%lu", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
     return n > 0 && (size_t)n < cap ? (size_t)n : 0;
+}
+
+// Opens an https page in the browser.
+uint32_t jd_browse(const uint8_t *url, size_t len) {
+    wchar_t wide[512];
+    int n = len && len < 512 ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)url, (int)len, wide, 511) : 0;
+    wide[n] = 0;
+    if (wcsncmp(wide, L"https://", 8) != 0) return 0;
+    return (INT_PTR)ShellExecuteW(NULL, L"open", wide, NULL, NULL, SW_SHOWNORMAL) > 32;
 }

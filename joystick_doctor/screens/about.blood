@@ -1,0 +1,41 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq) pub enum AboutMsg { Open { link: pad_io.links.Link } }
+
+priv fn credit<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, link: pad_io.links.Link, who: str
+    what: joystick_doctor.text.Key, send: AboutMsg -> Msg
+) {
+    v.row(link.name(), ui.Box { gap: GAP, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            v.text("name", "${link.name()}, $who", v.style(p.strong()))
+            v.text("what", joystick_doctor.text.tr(l, what), v.style(p.body()))
+        }
+        joystick_doctor.widgets.on_card(mut v, p, "open", joystick_doctor.text.tr(l, .Visit), send(.Open { link }))
+        v.describe_label("${joystick_doctor.text.tr(l, .Visit)} ${link.name()}")
+    }
+}
+
+pub fn about<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, send: AboutMsg -> Msg) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.col("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: 6.0 }) { mut v =>
+            v.text("title", joystick_doctor.text.tr(l, .About), v.style(p.title()))
+            v.text("detail", joystick_doctor.text.tr_value(l, .AboutDetail, joystick_doctor.VERSION), v.style(p.quiet()))
+        }
+        v.scroll("body", ui.Box { h: .Fill, gap: 14.0 }) { mut v =>
+            v.col("credits", ui.Box { style: v.style(p.card()), gap: 16.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Credits), v.style(p.strong()))
+                credit(mut v, p, l, .ViGEmBus, "Nefarius", .BusPurpose, send)
+                credit(mut v, p, l, .HidHide, "Nefarius", .HidePurpose, send)
+                credit(mut v, p, l, .DsHidMini, "Nefarius", .Ps3Purpose, send)
+                credit(mut v, p, l, .Hidapi, "libusb", .HidapiWhat, send)
+                credit(mut v, p, l, .Blood, "Anomaly", .BloodWhat, send)
+            }
+            v.col("code", ui.Box { style: v.style(p.card()), gap: 16.0 }) { mut v =>
+                credit(mut v, p, l, .Python, "NandStudio", .PythonWhat, send)
+                credit(mut v, p, l, .License, "GNU", .LicenseWhat, send)
+            }
+        }
+    }
+}

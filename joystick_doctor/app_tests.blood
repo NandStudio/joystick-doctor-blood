@@ -740,3 +740,8 @@ test "the first start tells what is missing and does not ask again" {
         assert !next.welcoming
     }
 }
+
+test "the projects the app relies on are named with their licence" {
+    let text = sees(App { at: .About })
+    for name in ["ViGEmBus, Nefarius", "HidHide, Nefarius", "DsHidMini, Nefarius", "hidapi, libusb", "Blood, Anomaly", "GPL-3.0"] { assert text.contains(name) }
+}

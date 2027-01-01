@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff, FailureSaved, Debug, DebugWhat, On, Off, Report, TwoMissing, OneMissing, MissingNote, GoInstall, Later
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff, FailureSaved, Debug, DebugWhat, On, Off, Report, TwoMissing, OneMissing, MissingNote, GoInstall, Later, About, AboutDetail, Credits, Visit, HidapiWhat, BloodWhat, PythonWhat, LicenseWhat, LinkFailed
 }
 
-pub const KEYS: [Key; 220] = [
+pub const KEYS: [Key; 229] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 220] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff, .FailureSaved, .Debug, .DebugWhat, .On, .Off, .Report, .TwoMissing, .OneMissing, .MissingNote, .GoInstall, .Later
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff, .FailureSaved, .Debug, .DebugWhat, .On, .Off, .Report, .TwoMissing, .OneMissing, .MissingNote, .GoInstall, .Later, .About, .AboutDetail, .Credits, .Visit, .HidapiWhat, .BloodWhat, .PythonWhat, .LicenseWhat, .LinkFailed
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -275,6 +275,15 @@ priv fn both(k: Key) -> (str, str) {
         .MissingNote => ("You can diagnose and calibrate without them. They are only needed for the virtual controller.", "Puedes diagnosticar y calibrar sin ellos. Solo hacen falta para el mando virtual.")
         .GoInstall => ("Choose what to install", "Elegir qué instalar")
         .Later => ("Later", "Más tarde")
+        .About => ("About", "Acerca de")
+        .AboutDetail => ("Joystick Doctor {value}, free and open source.", "Joystick Doctor {value}, gratis y de código abierto.")
+        .Credits => ("The app relies on these projects", "La app se apoya en estos proyectos")
+        .Visit => ("Visit", "Visitar")
+        .HidapiWhat => ("Reads the controllers that are not by Xbox.", "Lee los mandos que no son de Xbox.")
+        .BloodWhat => ("The language this app is written in.", "El lenguaje en el que está escrita esta app.")
+        .PythonWhat => ("The original app, in Python, that this one is a port of.", "La app original, en Python, de la que esta es una versión.")
+        .LicenseWhat => ("You can use, study, change and share the code under this licence.", "Puedes usar, estudiar, cambiar y compartir el código con esta licencia.")
+        .LinkFailed => ("The page could not be opened.", "No se pudo abrir la página.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

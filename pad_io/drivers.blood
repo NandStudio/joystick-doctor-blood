@@ -4,6 +4,7 @@ pub shareable extern service Drivers {
     fn present(which: u32) -> u32 = "jd_driver_present"
     fn page(which: u32) -> u32 = "jd_driver_page"
     fn folder(path: [u8]) -> u32 = "jd_open_folder"
+    fn browse(url: [u8]) -> u32 = "jd_browse"
     fn copy(text: [u8]) -> u32 = "jd_copy_text"
     fn version(mut out: [u8]) -> std.ffi.CSize = "jd_windows_version"
 }
