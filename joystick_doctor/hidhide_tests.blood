@@ -1,0 +1,108 @@
+namespace joystick_doctor.hidhide
+
+priv const CLI: str = "P\\HidHide\\x64\\HidHideCLI.exe"
+
+priv fn slurp(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "" }
+
+/// Stands for HidHide. Files keep its state and every order it got, so no test touches the real one.
+priv layer FakeHidHide(refuses: str): std.sys.Process needs { std.sys.Fs } {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        let line = std.text.join(cmd.args, " ")
+        std.sys.Fs.write("log", std.bytes.of_str("${slurp("log")}${cmd.program}: $line\n"))?
+        if line.contains(refuses) { return std.sys.Output { status: .Code { code: 1 }, stdout: "", stderr: "no" } }
+        let cloak = slurp("cloak")
+        let hidden = slurp("devices")
+        let out = ""
+        for i in 0..cmd.args.len() {
+            match cmd.args[i] {
+                "--cloak-on" | "--cloak-off" => cloak = cmd.args[i].clone()
+                "--dev-hide" => hidden.push("--dev-hide \"${cmd.args[i + 1]}\"\n")
+                "--dev-unhide" => hidden = hidden.replace("--dev-hide \"${cmd.args[i + 1]}\"\n", "")
+                "--cloak-state" => out.push("$cloak\n")
+                "--dev-list" => out.push(hidden)
+                _ => { }
+            }
+        }
+        std.sys.Fs.write("cloak", std.bytes.of_str(cloak))?
+        std.sys.Fs.write("devices", std.bytes.of_str(hidden))?
+        std.sys.Output { status: .Code { code: 0 }, stdout: out, stderr: "" }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { "C:\\jd.exe" }
+    fn pid() -> u32 { 1 }
+    fn kill(_pid: u64, _sig: i32) fails { std.os.Errno } { () }
+    fn ignore_sigpipe() { () }
+    fn exit(_code: u8) { () }
+}
+
+priv fn installed(cloak: str, devices: str) -> Hider needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("P\\HidHide\\x64")?
+    std.sys.Fs.write(CLI, [])?
+    std.sys.Fs.write("cloak", std.bytes.of_str(cloak))?
+    std.sys.Fs.write("devices", std.bytes.of_str(devices))?
+    Hider { roots: ["Q", "P"], folder: "data" }
+}
+
+test "the pad is hidden with the exact orders and shown again" {
+    provide { std.sys.MemFs, FakeHidHide("never") } {
+        let h = installed("--cloak-off", "")?
+        assert h.hide(["HID\\A 1"]) == .Hidden
+        assert slurp("devices") == "--dev-hide \"HID\\A 1\"\n"
+        assert slurp("log") == "$CLI: --cloak-state --dev-list\n$CLI: --app-reg C:\\jd.exe --dev-hide HID\\A 1 --cloak-on\n"
+        assert h.restore()
+        assert slurp("cloak") == "--cloak-off"
+        assert slurp("devices").is_empty()
+        assert !std.sys.Fs.exists("data\\hidden.json")?
+    }
+}
+
+test "what the user had hidden stays hidden" {
+    provide { std.sys.MemFs, FakeHidHide("never") } {
+        let h = installed("--cloak-on", "--dev-hide \"HID\\a\"\n")?
+        assert h.hide(["HID\\A", "HID\\B"]) == .Hidden
+        assert h.restore()
+        assert slurp("cloak") == "--cloak-on"
+        assert slurp("devices") == "--dev-hide \"HID\\a\"\n"
+    }
+}
+
+test "a run that stopped while the pad was hidden is repaired by the next one" {
+    provide { std.sys.MemFs, FakeHidHide("never") } {
+        let h = installed("--cloak-off", "")?
+        assert h.hide(["HID\\A"]) == .Hidden
+        let next = Hider { roots: ["P"], folder: "data" }
+        // Without the repair, hiding again would take the leftovers for the user's own.
+        assert next.hide(["HID\\A"]) == .Hidden
+        assert next.restore()
+        assert slurp("cloak") == "--cloak-off"
+        assert slurp("devices").is_empty()
+    }
+}
+
+test "when HidHide refuses to hide nothing is left behind" {
+    provide { std.sys.MemFs, FakeHidHide("--dev-hide") } {
+        let h = installed("--cloak-off", "")?
+        assert h.hide(["HID\\A"]) == .Failed
+        assert slurp("cloak") == "--cloak-off"
+        assert !std.sys.Fs.exists("data\\hidden.json")?
+    }
+}
+
+test "what could not be undone is remembered" {
+    provide { std.sys.MemFs, FakeHidHide("--dev-unhide") } {
+        let h = installed("--cloak-off", "")?
+        assert h.hide(["HID\\A"]) == .Hidden
+        assert !h.restore()
+        assert std.sys.Fs.exists("data\\hidden.json")?
+        assert h.hide(["HID\\A"]) == .Stuck
+    }
+}
+
+test "without HidHide or without a device no order is given" {
+    provide { std.sys.MemFs, FakeHidHide("never") } {
+        assert Hider { roots: ["P"], folder: "data" }.hide(["HID\\A"]) == .Missing
+        assert Hider { roots: ["P"], folder: "data" }.restore()
+        let h = installed("--cloak-off", "")?
+        assert h.hide([]) == .NoDevice
+        assert slurp("log").is_empty()
+    }
+}

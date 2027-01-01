@@ -1,0 +1,93 @@
+namespace joystick_doctor.hidhide
+
+@derive(Copy, Eq, Show)
+pub enum Hiding {
+    None
+    /// HidHide is not installed.
+    Missing
+    Hidden
+    /// Windows gives no device to hide for this controller.
+    NoDevice
+    Failed
+    /// It could not be undone, so games may still not see the controller.
+    Stuck
+}
+
+/// Where HidHide may be and where this app notes what it hid.
+pub struct Hider { pub roots: Vec<str> = [], pub folder: str = "" }
+
+priv const PLACES: [str; 3] = [
+    "Nefarius Software Solutions\\HidHide\\x64\\HidHideCLI.exe"
+    "Nefarius Software Solutions\\HidHide\\HidHideCLI.exe"
+    "HidHide\\x64\\HidHideCLI.exe"
+]
+
+/// The official command line of HidHide.
+pub fn Hider.cli(h: Hider) -> Option<str> needs { std.sys.Fs } {
+    for root in h.roots {
+        for place in PLACES {
+            let path = "$root\\$place"
+            if std.sys.Fs.exists(path) ?? false { return .Some(path) }
+        }
+    }
+    .None
+}
+
+/// What has to be undone. Written before hiding, so it outlives a crash.
+@derive(std.Json) priv struct Note { devices: Vec<str> = [], uncloak: bool = false }
+
+priv fn Hider.note(h: Hider) -> str { "${h.folder}\\hidden.json" }
+
+/// Runs HidHide without a shell. Nothing when it refuses.
+priv fn order(cli: str, args: [str]) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(cli)
+    for a in args { std.sys.arg(mut cmd, a) }
+    cmd.timeout_ns = 10000000000
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status == (std.sys.Exit.Code { code: 0 }) { .Some(out.stdout) } else { .None }
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+/// Hides these devices from every other app. Keeps what the user already had hidden.
+pub fn Hider.hide(h: Hider, devices: [str]) -> Hiding needs { std.sys.Process, std.sys.Fs } {
+    let .Some(cli) = h.cli() else { return .Missing }
+    if devices.len() == 0 { return .NoDevice }
+    if !h.restore() { return .Stuck }
+    let .Some(before) = order(cli, ["--cloak-state", "--dev-list"]) else { return .Failed }
+    let on = before.contains("--cloak-on")
+    if !on && !before.contains("--cloak-off") { return .Failed }
+    let note = Note { uncloak: !on }
+    let self_path = try { std.sys.Process.self_path()? } catch { std.sys.IoError { .. } => return .Failed }
+    // This app goes first: once hidden, only the ones on that list can read the controller.
+    let args: Vec<str> = ["--app-reg", self_path]
+    for d in devices {
+        if before.lower().contains("\"${d.lower()}\"") { continue }
+        args.push("--dev-hide")
+        args.push(d.clone())
+        note.devices.push(d.clone())
+    }
+    args.push("--cloak-on")
+    try {
+        std.sys.Fs.make_dir_all(h.folder)?
+        std.sys.Fs.write_durable(h.note(), std.bytes.of_str(std.json.encode_pretty(note)), .Ordered)?
+    } catch { std.sys.IoError { .. } => return .Failed }
+    if order(cli, args) is .Some(_) { return .Hidden }
+    if h.restore() { .Failed } else { .Stuck }
+}
+
+/// Undoes what the note says, also after a crash. True when nothing is left to undo.
+pub fn Hider.restore(h: Hider) -> bool needs { std.sys.Process, std.sys.Fs } {
+    if !(std.sys.Fs.exists(h.note()) ?? true) { return true }
+    let .Some(cli) = h.cli() else { return false }
+    let note = try { std.json.decode<Note>(std.sys.Fs.read_text(h.note())?)? } catch {
+        std.sys.IoError { .. } => return false
+        std.Malformed => return false
+        std.json.Bad { .. } => return false
+    }
+    let args: Vec<str> = []
+    for d in note.devices { args.push("--dev-unhide"); args.push(d.clone()) }
+    if note.uncloak { args.push("--cloak-off") }
+    if args.len() > 0 && order(cli, args) is .None { return false }
+    try { std.sys.Fs.remove(h.note())?; true } catch { std.sys.IoError { .. } => false }
+}

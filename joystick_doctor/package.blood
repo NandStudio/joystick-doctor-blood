@@ -6,7 +6,7 @@ Package {
         icon: "assets/icon.ico", product: "Joystick Doctor"
         description: "Diagnoses, calibrates and remaps game controllers", copyright: "GPL-3.0"
     }
-    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
     deps: [
         Dep { name: "pad_core" }
         Dep { name: "pad_io", allow_ffi: true }
