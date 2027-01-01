@@ -12,7 +12,7 @@ pub struct RemapRule {
 
 pub const MAX_RULES: u64 = 32
 
-/// Which hold buttons are down and which rules they switched on.
+/// What was down in the last reading and which rules are switched on.
 @derive(Copy) pub struct RemapState { priv down: u32 = 0, priv on: u32 = 0 }
 
 pub fn RemapState.new() -> RemapState { RemapState {} }
@@ -24,12 +24,10 @@ pub fn held_bits(s: PadState) -> u32 {
     out
 }
 
-priv fn RemapState.allows(mut st: RemapState, rule: RemapRule, index: u64, held: u32) -> bool {
+priv fn RemapState.allows(mut st: RemapState, rule: RemapRule, index: u64, pressed: u32) -> bool {
     let .Some(hold) = rule.toggle_hold else { return true }
-    let bit = hold.bit()
     let me = 1u32 << index.to_u32()
-    if held & bit != 0 && st.down & bit == 0 { st.on ^= me }
-    st.down = if held & bit != 0 { st.down | bit } else { st.down & ~bit }
+    if pressed & hold.bit() != 0 { st.on ^= me }
     st.on & me != 0
 }
 
@@ -37,6 +35,8 @@ priv fn RemapState.allows(mut st: RemapState, rule: RemapRule, index: u64, held:
 pub fn remap(s: PadState, rules: [RemapRule], mut st: RemapState) -> PadState {
     if rules.len() == 0 { return s }
     let held = held_bits(s)
+    let pressed = held & ~st.down
+    st.down = held
     let used: u32 = 0
     let made: u32 = 0
     for back in 0..BUTTONS.len() {
@@ -44,7 +44,7 @@ pub fn remap(s: PadState, rules: [RemapRule], mut st: RemapState) -> PadState {
         for i in 0..rules.len() {
             let rule = rules[i]
             if i >= MAX_RULES || rule.sources.popcount().to_u64() != size { continue }
-            if !st.allows(rule, i, held) || held & rule.sources != rule.sources { continue }
+            if !st.allows(rule, i, pressed) || held & rule.sources != rule.sources { continue }
             made |= rule.dest.bit()
             used |= rule.sources
         }
