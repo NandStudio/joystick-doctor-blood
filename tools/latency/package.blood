@@ -1,0 +1,8 @@
+/// Measures, from outside, how long an app takes to pass a button from one controller to its virtual one.
+Package {
+    name: "latency"
+    version: "0.1.0"
+    entry: "latency.main"
+    caps: [.Env, .Stdio]
+    deps: [Dep { name: "pad_core" }, Dep { name: "pad_io", allow_ffi: true }]
+}

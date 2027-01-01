@@ -1,0 +1,17 @@
+namespace latency
+
+test "ranks follow the nearest value and survive small samples" {
+    assert rank([], 50) == 0
+    assert rank([7], 50) == 7
+    assert rank([7], 95) == 7
+    let hundred: Vec<u64> = []
+    for i in 1..101 { hundred.push(i) }
+    assert rank(hundred, 50) == 50
+    assert rank(hundred, 95) == 95
+    assert rank(hundred, 100) == 100
+}
+
+test "the report sorts the times and counts what never arrived" {
+    let t = Times { seen: [9000, 1000, 5000], lost: 2 }
+    assert t.report() == "changes 3\nlost 2\nmedian_us 5\np95_us 9\nmax_us 9\n"
+}

@@ -1,0 +1,132 @@
+namespace latency
+
+priv const MS: u64 = 1000000
+priv const USAGE: str = "latency floor CHANGES | through CHANGES | move SECONDS\n"
+
+/// Nanoseconds from sending each change to seeing it, and how many never arrived.
+pub struct Times { pub seen: Vec<u64>, pub lost: u64 = 0 }
+
+/// The value below which `percent` of the sorted times fall.
+pub fn rank(sorted: [u64], percent: u64) -> u64 {
+    if sorted.len() == 0 { return 0 }
+    let at = (sorted.len() * percent + 99) / 100
+    sorted[if at == 0 { 0 } else { at - 1 }]
+}
+
+pub fn micros(ns: u64) -> str { "${ns / 1000}" }
+
+pub fn Times.report(t: Times) -> str {
+    let s = t.seen.clone()
+    s.sort()
+    "changes ${s.len()}\nlost ${t.lost}\nmedian_us ${micros(rank(s, 50))}\np95_us ${micros(rank(s, 95))}\nmax_us ${micros(rank(s, 100))}\n"
+}
+
+priv fn next(mut seed: u64) -> u64 {
+    seed ^= seed << 13
+    seed ^= seed >> 7
+    seed ^= seed << 17
+    seed
+}
+
+priv fn spin_until(ns: u64) { while std.perf.now_ns() < ns { } }
+
+/// Another controller than `own`, which is the one the app created.
+priv fn other(own: u32) -> Option<u32> needs { pad_io.xinput.XInput } {
+    for slot in 0..pad_io.xinput.SLOTS {
+        if slot != own && pad_io.xinput.read(slot, 0) is .Some(_) { return .Some(slot) }
+    }
+    .None
+}
+
+priv fn press(
+    source: pad_io.vigem.VirtualPad, mut pace: pad_io.timer.Pacer, target: u32, changes: u64
+) -> Times needs { pad_io.xinput.XInput, pad_io.vigem.Vigem, pad_io.timer.Timer } fails { pad_io.vigem.VigemError } {
+    let out = Times { seen: [] }
+    let seed = std.perf.now_ns() | 1
+    let down = false
+    for _ in 0..changes {
+        for _ in 0..20 + next(mut seed) % 40 { pace.wait() }
+        // Without this every change would fall on the same point of the app's own cycle.
+        spin_until(std.perf.now_ns() + next(mut seed) % (4 * MS))
+        down = !down
+        let sent = std.perf.now_ns()
+        source.send(pad_core.PadState { at_ns: sent, held: if down { pad_core.Button.A.bit() } else { 0 } })?
+        let arrived = false
+        while !arrived && std.perf.now_ns() < sent + 500 * MS {
+            if pad_io.xinput.read(target, 0) is .Some(s) { arrived = s.pressed(.A) == down }
+        }
+        if arrived { out.seen.push(std.perf.now_ns() - sent) } else { out.lost += 1 }
+    }
+    out
+}
+
+/// Moves the left stick for `seconds` and counts the reports that reach `target`.
+priv fn sweep(
+    source: pad_io.vigem.VirtualPad, mut pace: pad_io.timer.Pacer, target: u32, seconds: u64
+) -> u64 needs { pad_io.xinput.XInput, pad_io.vigem.Vigem, pad_io.timer.Timer } fails { pad_io.vigem.VigemError } {
+    let end = std.perf.now_ns() + seconds * 1000 * MS
+    let packet: u32 = 0
+    let count: u64 = 0
+    let step: u64 = 0
+    while std.perf.now_ns() < end {
+        pace.wait()
+        step += 1
+        let x = (step % 1000).to_f32() / 1000.0 * 1.6 - 0.8
+        source.send(pad_core.PadState { at_ns: std.perf.now_ns(), lx: x, ly: 0.3 })?
+        if pad_io.xinput.poll(target, 0) is .Some(r) && r.packet != packet {
+            packet = r.packet
+            count += 1
+        }
+    }
+    count
+}
+
+priv fn work(mode: str, amount: u64, source: pad_io.vigem.VirtualPad, mut pace: pad_io.timer.Pacer) -> bool
+needs { std.sys.Stdio, pad_io.xinput.XInput, pad_io.vigem.Vigem, pad_io.timer.Timer }
+fails { std.sys.IoError, pad_io.vigem.VigemError } {
+    let own: Option<u32> = .None
+    for _ in 0..3000 {
+        pace.wait()
+        own = source.slot()
+        if own is .Some(_) { break }
+    }
+    let .Some(slot) = own else { return false }
+    std.sys.Stdio.write_out("ready\n")?
+    if mode == "move" {
+        let _ = sweep(source, mut pace, slot, amount)?
+        return true
+    }
+    let target: Option<u32> = if mode == "floor" { .Some(slot) } else { .None }
+    for _ in 0..30000 {
+        if target is .Some(_) { break }
+        source.send(pad_core.PadState { at_ns: std.perf.now_ns() })?
+        pace.wait()
+        target = other(slot)
+    }
+    let .Some(seen) = target else { return false }
+    for _ in 0..1000 { pace.wait() }
+    let times = press(source, mut pace, seen, amount)?
+    std.sys.Stdio.write_out(times.report())?
+    std.sys.Stdio.write_out("moving\n")?
+    let count = sweep(source, mut pace, seen, 10)?
+    std.sys.Stdio.write_out("updates_per_second ${count / 10}\n")?
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, pad_io.vigem.VigemError, pad_io.timer.TimerError } {
+    let args = std.os.args()
+    let amount = if args.len() == 2 { args[1].parse_u64() ?? 0 } else { 0 }
+    let known = amount != 0 && (args[0] == "floor" || args[0] == "through" || args[0] == "move")
+    if !known {
+        std.sys.Stdio.write_out(USAGE)?
+        return 2
+    }
+    provide { pad_io.xinput.XInput, pad_io.vigem.Vigem, pad_io.timer.Timer } {
+        let pace = pad_io.timer.open(1000)?
+        let source = pad_io.vigem.open() catch { e => { pace.close(); fail e } }
+        let done = work(args[0], amount, source, mut pace) catch { e => { source.close(); pace.close(); fail e } }
+        source.close()
+        pace.close()
+        if done { 0 } else { 1 }
+    }
+}

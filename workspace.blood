@@ -1,1 +1,1 @@
-Workspace { members: ["pad_core", "pad_io", "joystick_doctor"], toolchain: "0.0.30" }
+Workspace { members: ["pad_core", "pad_io", "joystick_doctor", "tools/latency"], toolchain: "0.0.30" }
