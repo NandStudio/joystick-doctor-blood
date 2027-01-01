@@ -1,0 +1,59 @@
+namespace pad_io.source
+
+test "only the controllers with a reader are offered and equal ones stay apart" {
+    let found = known([
+        pad_io.hid.HidInfo { vendor: 0x054C, product: 0x09CC, path: "a" }
+        pad_io.hid.HidInfo { vendor: 0x046D, product: 0xC21D, path: "b" }
+        pad_io.hid.HidInfo { vendor: 0x054C, product: 0x09CC, path: "c" }
+    ])
+    assert found.len() == 2
+    assert found[0].family == .DualShock4
+    assert found[0].id() != found[1].id()
+    assert Device { slot: 2 }.id() == "xinput:2"
+}
+
+test "the Switch Pro Controller is asked for its full report in this order" {
+    assert USB_HELLO == [0x02, 0x03, 0x02, 0x04]
+    let order = padded(FULL_REPORT)
+    assert order[0] == 0x01
+    assert order[10] == 0x03
+    assert order[11] == 0x30
+    assert order[63] == 0
+}
+
+@tag("driver") @timeout(ms: 10000)
+test "a DualShock 4 is read through its family and its loss is noticed" {
+    provide { pad_io.hid.Hid, pad_io.xinput.XInput, pad_io.vigem.Vigem } {
+        let before = pad_io.hid.Hid.stamp()
+        let pad = pad_io.vigem.open_ds4()?
+        let end = std.perf.now_ns() + 4000000000
+        let s: Option<Source> = .None
+        while s is .None && std.perf.now_ns() < end {
+            let found = known(pad_io.hid.list())
+            if found.len() > 0 { s = open(found[0]) }
+        }
+        let after = pad_io.hid.Hid.stamp()
+        let seen = false
+        let quiet = false
+        let lost = false
+        if s is .Some(first) {
+            let src = first
+            while !seen && std.perf.now_ns() < end {
+                pad.send_ds4(pad_io.vigem.Ds4Report { lx: 255, r2: 255, buttons: 0x28 }) ?? ()
+                if src.poll() is .Reading { state, .. } { seen = state.lx == 1.0 && state.rt == 1.0 && state.held == pad_core.Button.A.bit() }
+            }
+            // Holding still is not the same as being gone.
+            let still = std.perf.now_ns() + 2300000000
+            quiet = true
+            while std.perf.now_ns() < still { if src.poll() is .Lost { quiet = false } }
+            pad.close()
+            let gone = std.perf.now_ns() + 2000000000
+            while !lost && std.perf.now_ns() < gone { lost = src.poll() is .Lost }
+            src.close()
+        } else { pad.close() }
+        assert before != after
+        assert seen
+        assert quiet
+        assert lost
+    }
+}

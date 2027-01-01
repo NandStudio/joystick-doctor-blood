@@ -1,0 +1,170 @@
+namespace pad_io.source
+
+/// Not an XInput slot.
+pub const NO_SLOT: u32 = 4
+
+/// A controller that is connected and this app can read.
+@derive(Eq)
+pub struct Device {
+    pub family: pad_core.Family = .Xbox
+    pub slot: u32 = NO_SLOT
+    pub vendor: u32 = 0
+    pub product: u32 = 0
+    /// Where Windows keeps it. Empty for the ones read through XInput.
+    pub path: str = ""
+}
+
+/// Tells apart two controllers of the same model.
+pub fn Device.id(d: Device) -> str { if d.path.is_empty() { "xinput:${d.slot}" } else { d.path.clone() } }
+
+/// The HID devices this app reads by itself. The Xbox ones come through XInput.
+pub fn known(all: [pad_io.hid.HidInfo]) -> Vec<Device> {
+    let out: Vec<Device> = []
+    for d in all {
+        if pad_core.family_of(d.vendor, d.product) is .Some(family) {
+            out.push(Device { family, vendor: d.vendor, product: d.product, path: d.path.clone() })
+        }
+    }
+    out
+}
+
+pub fn xbox() -> Vec<Device> needs { pad_io.xinput.XInput } {
+    let out: Vec<Device> = []
+    for slot in 0..pad_io.xinput.SLOTS {
+        if pad_io.xinput.poll(slot, 0) is .None { continue }
+        let (vendor, product) = pad_io.xinput.usb_id(slot)
+        out.push(Device { slot, vendor, product })
+    }
+    out
+}
+
+@derive(Copy, Eq)
+pub enum Poll {
+    Lost
+    /// `fresh` when the controller said something different from the last time.
+    Reading { state: pad_core.PadState, fresh: bool }
+}
+
+/// A controller being read.
+@derive(Copy)
+pub struct Source {
+    pub family: pad_core.Family = .Xbox
+    pub slot: u32 = NO_SLOT
+    pub vendor: u32 = 0
+    pub product: u32 = 0
+    priv handle: Option<pad_io.hid.Handle> = .None
+    priv packet: u32 = 0
+    priv last: pad_core.PadState = pad_core.PadState {}
+    priv heard_ns: u64 = 0
+}
+
+/// More than Windows keeps for a device.
+priv const MOST_WAITING: u64 = 128
+
+priv fn parse(f: pad_core.Family, d: [u8], at_ns: u64) -> Option<pad_core.PadState> {
+    match f {
+        .Xbox => .None
+        .DualShock4 => pad_core.parse_ds4(d, at_ns)
+        .DualSense => pad_core.parse_ds5(d, at_ns)
+        .SwitchPro => pad_core.parse_switch_pro(d, at_ns)
+    }
+}
+
+/// What a Switch Pro Controller needs to hear by USB, each with the answer it gives.
+pub const USB_HELLO: [u8; 4] = [0x02, 0x03, 0x02, 0x04]
+
+/// The order that turns on the full report: no vibration, then command 3 with mode 0x30.
+pub const FULL_REPORT: [u8; 12] = [0x01, 0, 0, 0x01, 0x40, 0x40, 0, 0x01, 0x40, 0x40, 0x03, 0x30]
+
+priv fn padded(head: [u8]) -> [u8; 64] {
+    let out: [u8; 64] = [0; 64]
+    for i in 0..head.len() { out[i] = head[i] }
+    out
+}
+
+/// By Bluetooth these controllers start with a shorter report. Each has its own way to ask for the full one.
+priv fn wake(f: pad_core.Family, h: pad_io.hid.Handle) needs { pad_io.hid.Hid } {
+    let data: [u8; 128] = [0; 128]
+    match f {
+        .Xbox => { }
+        .DualShock4 => { data[0] = 0x02; let _ = pad_io.hid.Hid.feature(h, mut data) }
+        .DualSense => { data[0] = 0x05; let _ = pad_io.hid.Hid.feature(h, mut data) }
+        .SwitchPro => {
+            for order in USB_HELLO {
+                // By Bluetooth there is no answer, and a failed write only means that.
+                if pad_io.hid.Hid.write(h, padded([0x80, order])) < 0 { break }
+                for _ in 0..5 {
+                    if pad_io.hid.Hid.read(h, mut data, 20) > 1 && data[0] == 0x81 && data[1] == order { break }
+                }
+            }
+            let _ = pad_io.hid.Hid.write(h, padded(FULL_REPORT))
+        }
+    }
+}
+
+/// A source with nothing to read yet.
+pub fn closed() -> Source { Source {} }
+
+priv const ANSWER_NS: u64 = 1000000000
+
+/// Starts reading a controller. Nothing when it does not answer within a second.
+pub fn open(d: Device) -> Option<Source> needs { pad_io.xinput.XInput, pad_io.hid.Hid } {
+    let s = Source { family: d.family, slot: d.slot, vendor: d.vendor, product: d.product }
+    if d.path.is_empty() {
+        return if pad_io.xinput.poll(d.slot, 0) is .Some(_) { .Some(s) } else { .None }
+    }
+    let .Some(h) = pad_io.hid.Hid.open(std.bytes.of_str(d.path)) else { return .None }
+    s.handle = .Some(h)
+    wake(d.family, h)
+    let end = std.perf.now_ns() + ANSWER_NS
+    while std.perf.now_ns() < end {
+        match s.listen(h, 20) {
+            .Lost => break
+            .Reading { .. } => if s.heard_ns != 0 { return .Some(s) }
+        }
+    }
+    s.close()
+    .None
+}
+
+/// Takes every report that arrived and keeps the newest, so a slow moment never leaves old ones waiting.
+priv fn Source.listen(mut s: Source, h: pad_io.hid.Handle, wait_ms: i32) -> Poll needs { pad_io.hid.Hid } {
+    let data: [u8; 128] = [0; 128]
+    let fresh = false
+    let wait = wait_ms
+    for _ in 0..MOST_WAITING {
+        let n = pad_io.hid.Hid.read(h, mut data, wait)
+        if n < 0 { return .Lost }
+        if n == 0 { break }
+        wait = 0
+        let now = std.perf.now_ns()
+        let .Some(got) = parse(s.family, data[0..n.to_u64()], now) else { continue }
+        s.heard_ns = now
+        let before = s.last
+        before.at_ns = now
+        if got != before { fresh = true }
+        s.last = got
+    }
+    .Reading { state: s.last, fresh }
+}
+
+/// They report all the time, so silence means a wireless one went off and left its receiver.
+priv const SILENCE_NS: u64 = 2000000000
+
+pub fn Source.poll(mut s: Source) -> Poll needs { pad_io.xinput.XInput, pad_io.hid.Hid } {
+    let now = std.perf.now_ns()
+    if s.handle is .Some(h) {
+        let got = s.listen(h, 0)
+        if now > s.heard_ns && now - s.heard_ns > SILENCE_NS { return .Lost }
+        return got
+    }
+    let .Some(got) = pad_io.xinput.poll(s.slot, now) else { return .Lost }
+    let fresh = got.packet != s.packet
+    s.packet = got.packet
+    .Reading { state: got.state, fresh }
+}
+
+pub fn Source.close(mut s: Source) needs { pad_io.hid.Hid } {
+    if s.handle is .Some(h) { pad_io.hid.Hid.close(h) }
+    s.handle = .None
+}

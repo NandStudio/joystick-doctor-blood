@@ -5,6 +5,7 @@ pub struct Handle { priv raw: u64 }
 
 pub shareable extern service Hid {
     fn list(mut out: [u8]) -> std.ffi.CSize = "jd_hid_list"
+    fn stamp() -> u32 = "jd_hid_stamp"
     fn open(path: [u8]) -> Option<Handle> = "jd_hid_open"
     fn read(h: Handle, mut out: [u8], wait_ms: i32) -> i32 = "jd_hid_read"
     fn write(h: Handle, data: [u8]) -> i32 = "jd_hid_write"

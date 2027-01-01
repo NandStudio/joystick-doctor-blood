@@ -1,7 +1,9 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <windows.h>
+#include <cfgmgr32.h>
 #include <hidapi.h>
 #include <hidapi_winapi.h>
 
@@ -50,3 +52,16 @@ int32_t jd_hid_write(hid_device *dev, const uint8_t *data, size_t len) { return 
 int32_t jd_hid_feature(hid_device *dev, uint8_t *data, size_t cap) { return hid_get_feature_report(dev, data, cap); }
 
 void jd_hid_close(hid_device *dev) { hid_close(dev); }
+
+// A number that changes when a HID device arrives or leaves. Far cheaper than listing them.
+uint32_t jd_hid_stamp(void) {
+    static const GUID hid = {0x4D1E55B2, 0xF16F, 0x11CF, {0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}};
+    ULONG size = 0;
+    if (CM_Get_Device_Interface_List_SizeW(&size, (GUID *)&hid, NULL, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) return 0;
+    wchar_t *list = malloc(size * sizeof *list);
+    uint32_t sum = 2166136261u;
+    if (list && CM_Get_Device_Interface_ListW((GUID *)&hid, NULL, list, size, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) == CR_SUCCESS)
+        for (ULONG i = 0; i < size; i++) sum = (sum ^ list[i]) * 16777619u;
+    free(list);
+    return sum;
+}
