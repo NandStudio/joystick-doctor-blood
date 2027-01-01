@@ -23,10 +23,11 @@ pub enum Key {
     PressedNow, Edit, Remove, RemoveAll, RuleTitle, RuleDetail,
     RuleSources, RuleDest, RuleSwitch, AlwaysOn, SaveRule,
     NoSource, NoDest, Up, Down, Left, Right,
-    ProfileDamaged, ProfileUnread, ProfileUnsaved
+    ProfileDamaged, ProfileUnread, ProfileUnsaved,
+    ProfileImported
 }
 
-pub const KEYS: [Key; 120] = [
+pub const KEYS: [Key; 121] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -46,7 +47,8 @@ pub const KEYS: [Key; 120] = [
     .PressedNow, .Edit, .Remove, .RemoveAll, .RuleTitle, .RuleDetail,
     .RuleSources, .RuleDest, .RuleSwitch, .AlwaysOn, .SaveRule,
     .NoSource, .NoDest, .Up, .Down, .Left, .Right,
-    .ProfileDamaged, .ProfileUnread, .ProfileUnsaved
+    .ProfileDamaged, .ProfileUnread, .ProfileUnsaved,
+    .ProfileImported
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -167,6 +169,7 @@ priv fn both(k: Key) -> (str, str) {
         .ProfileDamaged => ("The profile of this controller was damaged. The file was set aside and the default values are in use.", "El perfil de este mando estaba dañado. El archivo se apartó y se usan los valores de fábrica.")
         .ProfileUnread => ("The profile of this controller could not be opened. Your changes will not be saved.", "No se pudo abrir el perfil de este mando. Tus cambios no se guardarán.")
         .ProfileUnsaved => ("The profile could not be saved.", "No se pudo guardar el perfil.")
+        .ProfileImported => ("Your settings from the previous app were copied.", "Se copiaron tus ajustes de la app anterior.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

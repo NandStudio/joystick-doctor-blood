@@ -1,5 +1,6 @@
 namespace joystick_doctor
 
+priv const OWN_FOLDER: str = "joystick-doctor-blood"
 pub const VERSION: str = "0.1.0"
 
 pub fn banner() -> str { "Joystick Doctor ${VERSION}" }
@@ -19,14 +20,14 @@ priv fn list_pads() needs { std.sys.Stdio, pad_io.xinput.XInput } fails { std.sy
     std.sys.Stdio.write_out(listing(pads))?
 }
 
-/// Where this app keeps its files.
-priv fn data_folder() -> Option<str> needs { std.sys.Env } {
-    if std.sys.Env.var_non_empty("LOCALAPPDATA") is .Some(base) { .Some("$base\\joystick-doctor-blood") } else { .None }
+/// A folder of this user for the files of an app.
+priv fn app_folder(name: str) -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var_non_empty("LOCALAPPDATA") is .Some(base) { .Some("$base\\$name") } else { .None }
 }
 
 /// The folder the window loads its fonts from, or nothing when they could not be written.
 priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fonts.Fonts } {
-    let .Some(data) = data_folder() else { return .None }
+    let .Some(data) = app_folder(OWN_FOLDER) else { return .None }
     let fonts = "$data\\fonts"
     try {
         pad_io.fonts.unpack(fonts)?
@@ -34,7 +35,7 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
     } catch { std.sys.IoError { .. } => .None }
 }
 
-priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str) -> bool needs { std.tasks.Tasks, std.sys.Fs, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
+priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str) -> bool needs { std.tasks.Tasks, std.sys.Fs, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -42,7 +43,7 @@ priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder:
     let opened = false
     scope {
         let reader = fork { joystick_doctor.session.read_loop(latest, measuring, output, control)? }
-        opened = joystick_doctor.app.run(latest, measuring, output, lang, fonts, folder)
+        opened = joystick_doctor.app.run(latest, measuring, output, lang, fonts, folder, old_folder)
         control.stop()
         let _ = reader.join()
     }
@@ -64,6 +65,6 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
             list_pads()?
             return 0
         }
-        if open_window(if pad_io.language.is_spanish() { .Es } else { .En }, font_folder(), data_folder() ?? "") { 0 } else { 1 }
+        if open_window(if pad_io.language.is_spanish() { .Es } else { .En }, font_folder(), app_folder(OWN_FOLDER) ?? "", app_folder("joystick-doctor") ?? "") { 0 } else { 1 }
     }
 }

@@ -359,3 +359,26 @@ test "each controller gets its own profile back" {
         assert notice.contains("was damaged")
     }
 }
+
+test "the settings of the previous app arrive once and are then this app's own" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("old\\profiles")?
+        std.sys.Fs.write_atomic("old\\profiles\\xinput_0000_0000.json", std.bytes.of_str("{\"calibration\":{\"left\":{\"inner\":0.27}}}"))?
+        let latest = std.sync.Mutex.new(plugged(5))
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { folder: "data", old_folder: "old" }
+        a.update(.Tick, latest, measuring, output, mut cmds)
+        let told = sees(a)
+        a.keep()
+        let saved = joystick_doctor.files.load_profile("data", plugged(5).key())
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        assert a.curves.cal.left.inner == 0.27
+        assert told.contains("from the previous app were copied")
+        let .Found { profile } = move saved else { assert false; return }
+        assert profile.cal.left.inner == 0.27
+    }
+}

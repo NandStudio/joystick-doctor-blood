@@ -23,6 +23,8 @@ pub struct App {
     pub system: joystick_doctor.screens.System = joystick_doctor.screens.System {}
     /// Where profiles are kept. Empty when there is nowhere to keep them.
     pub folder: str = ""
+    /// Where the Python app keeps its own. Never written to.
+    pub old_folder: str = ""
     pub profile: pad_core.Profile = pad_core.Profile {}
     /// The profile belongs to a pad and may be saved.
     pub owned: bool = false
@@ -80,12 +82,19 @@ priv fn App.meet(mut a: App, key: pad_core.ProfileKey, output: std.sync.Mutex<jo
     let loaded = joystick_doctor.files.load_profile(a.folder, key)
     a.owned = !(loaded is .Unreadable)
     a.notice = match loaded { .Damaged => .Some(.ProfileDamaged), .Unreadable => .Some(.ProfileUnread), _ => .None }
+    if loaded is .Missing {
+        if joystick_doctor.files.old_profile(a.old_folder, key, a.diagnosis.now.slot) is .Some(old) {
+            loaded = .Found { profile: old }
+            a.notice = .Some(.ProfileImported)
+        }
+    }
     if loaded is .Missing && prepared { a.profile.key = key.clone(); return }
     a.changed_ns = 0
     a.profile = match move loaded { .Found { profile } => profile, _ => pad_core.Profile { key: key.clone() } }
     a.curves.cal = a.profile.cal
     a.remap = joystick_doctor.screens.Remap { rules: a.profile.rules.clone() }
     output.with { mut o => o.set_rules(a.remap.rules) }
+    if a.notice == .Some(.ProfileImported) { a.changed() }
 }
 
 priv fn tick(
@@ -190,9 +199,9 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 pub fn run(
     latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>,
-    lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str
+    lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str
 ) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
-    let a = App { lang, folder: folder.clone() }
+    let a = App { lang, folder: folder.clone(), old_folder: old_folder.clone() }
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
     if fonts is .Some(folder) {
