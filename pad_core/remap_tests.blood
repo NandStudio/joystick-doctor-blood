@@ -9,17 +9,6 @@ priv fn rule_of(r: RuleRow) -> RemapRule {
     RemapRule { sources, dest: BUTTONS[r.dest], toggle_hold: if r.hold < 0 { .None } else { .Some(BUTTONS[r.hold.to_u64()]) } }
 }
 
-/// Python only switches the first of the rules that share a hold button, which is a mistake not copied here.
-priv fn shares_hold(rules: [RemapRule]) -> bool {
-    let seen: u32 = 0
-    for r in rules {
-        let .Some(hold) = r.toggle_hold else { continue }
-        if seen & hold.bit() != 0 { return true }
-        seen |= hold.bit()
-    }
-    false
-}
-
 test "remapping agrees with the Python engine" {
     provide { std.sys.SystemFs } {
         let cases: Vec<RemapCase> = std.json.decode<Vec<RemapCase>>(pad_core.fixture.read("remap")?)?
@@ -29,7 +18,6 @@ test "remapping agrees with the Python engine" {
             if !c.consume { continue }
             let rules: Vec<RemapRule> = []
             for r in c.rules { rules.push(rule_of(r)) }
-            if shares_hold(rules) { continue }
             seen += 1
             let st = RemapState {}
             for i in 0..c.r#in.len() {
@@ -41,7 +29,7 @@ test "remapping agrees with the Python engine" {
                 assert got.lx == want.lx
             }
         }
-        assert seen == 46
+        assert seen == 48
     }
 }
 
