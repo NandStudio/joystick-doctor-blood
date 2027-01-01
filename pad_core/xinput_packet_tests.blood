@@ -1,0 +1,47 @@
+namespace pad_core
+
+test "stick ends map to minus one and one" {
+    let s = from_xinput(XPacket { lx: -32768, ly: 32767, rx: 0, ry: 16384 }, 7)
+    assert s.lx == -1.0
+    assert s.ly == 1.0
+    assert s.rx == 0.0
+    assert std.f32.abs(s.ry - 0.50001526) < 0.00001
+    assert s.at_ns == 7
+}
+
+test "triggers use the whole byte" {
+    let s = from_xinput(XPacket { lt: 255, rt: 51 }, 0)
+    assert s.lt == 1.0
+    assert std.f32.abs(s.rt - 0.2) < 0.00001
+}
+
+test "every XInput bit reaches its button" {
+    let pairs: [(u16, Button); 15] = [
+        (0x0001, .DpadUp), (0x0002, .DpadDown), (0x0004, .DpadLeft), (0x0008, .DpadRight)
+        (0x0010, .Start), (0x0020, .Back), (0x0040, .Ls), (0x0080, .Rs)
+        (0x0100, .Lb), (0x0200, .Rb), (0x0400, .Guide)
+        (0x1000, .A), (0x2000, .B), (0x4000, .X), (0x8000, .Y)
+    ]
+    for p in pairs {
+        let s = from_xinput(XPacket { buttons: p.0 }, 0)
+        assert s.held == p.1.bit()
+    }
+}
+
+test "state survives a trip through an XInput packet" {
+    let s = PadState { lx: -1.0, ly: 1.0, rx: 0.5, ry: -0.5, lt: 1.0, rt: 0.2 }
+    for b in BUTTONS { if !(b is .Lt | .Rt) { s.set(b, true) } }
+    let back = from_xinput(to_xinput(s), 0)
+    assert back.held == s.held
+    assert std.f32.abs(back.rx - s.rx) < 0.0001
+    assert std.f32.abs(back.ry - s.ry) < 0.0001
+    assert std.f32.abs(back.rt - s.rt) < 0.003
+}
+
+test "values outside the range are clamped on the way out" {
+    let p = to_xinput(PadState { lx: 3.0, ly: -3.0, lt: 9.0, rt: -1.0 })
+    assert p.lx == 32767
+    assert p.ly == -32768
+    assert p.lt == 255
+    assert p.rt == 0
+}

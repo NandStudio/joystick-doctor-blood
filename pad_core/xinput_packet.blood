@@ -1,0 +1,51 @@
+namespace pad_core
+
+/// The fields of `XINPUT_GAMEPAD`, which ViGEmBus calls `XUSB_REPORT`.
+@derive(Copy, Eq)
+pub struct XPacket {
+    pub buttons: u16 = 0
+    pub lt: u8 = 0
+    pub rt: u8 = 0
+    pub lx: i16 = 0
+    pub ly: i16 = 0
+    pub rx: i16 = 0
+    pub ry: i16 = 0
+}
+
+priv const X_BITS: [(u32, Button); 15] = [
+    (0x0001, .DpadUp), (0x0002, .DpadDown), (0x0004, .DpadLeft), (0x0008, .DpadRight)
+    (0x0010, .Start), (0x0020, .Back), (0x0040, .Ls), (0x0080, .Rs)
+    (0x0100, .Lb), (0x0200, .Rb), (0x0400, .Guide)
+    (0x1000, .A), (0x2000, .B), (0x4000, .X), (0x8000, .Y)
+]
+
+/// Negative values have one more step than positive ones, so each side has its own scale.
+pub fn axis_i16(v: i16) -> f32 {
+    if v < 0 { v.to_f32() / 32768.0 } else { v.to_f32() / 32767.0 }
+}
+
+pub fn axis_to_i16(x: f32) -> i16 {
+    let c = std.f32.clamp(x, -1.0, 1.0)
+    std.f32.round(if c < 0.0 { c * 32768.0 } else { c * 32767.0 }).to_i16()
+}
+
+priv fn trigger_to_u8(x: f32) -> u8 { std.f32.round(std.f32.clamp(x, 0.0, 1.0) * 255.0).to_u8() }
+
+pub fn from_xinput(p: XPacket, at_ns: u64) -> PadState {
+    let held: u32 = 0
+    let bits = p.buttons.to_u32()
+    for pair in X_BITS { if bits & pair.0 != 0 { held |= pair.1.bit() } }
+    PadState {
+        lx: axis_i16(p.lx), ly: axis_i16(p.ly), rx: axis_i16(p.rx), ry: axis_i16(p.ry)
+        lt: p.lt.to_f32() / 255.0, rt: p.rt.to_f32() / 255.0, held, at_ns
+    }
+}
+
+pub fn to_xinput(s: PadState) -> XPacket {
+    let bits: u32 = 0
+    for pair in X_BITS { if s.held & pair.1.bit() != 0 { bits |= pair.0 } }
+    XPacket {
+        buttons: bits.to_u16(), lt: trigger_to_u8(s.lt), rt: trigger_to_u8(s.rt)
+        lx: axis_to_i16(s.lx), ly: axis_to_i16(s.ly), rx: axis_to_i16(s.rx), ry: axis_to_i16(s.ry)
+    }
+}
