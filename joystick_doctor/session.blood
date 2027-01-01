@@ -1,0 +1,72 @@
+namespace joystick_doctor.session
+
+/// Follow the first controller that appears.
+pub const ANY_SLOT: u32 = 4
+pub const READ_HZ: u32 = 250
+
+/// What the window knows about the controller right now.
+@derive(Copy)
+pub struct Snapshot {
+    pub state: pad_core.PadState = pad_core.PadState {}
+    pub packets: u64 = 0
+    /// Time between the last two new packets.
+    pub gap_ns: u64 = 0
+    pub slot: u32 = ANY_SLOT
+    pub connected: bool = false
+}
+
+/// How the window steers the reader thread.
+pub struct Control {
+    wanted: std.sync.Atomic<u32>
+    stopping: std.sync.Atomic<bool>
+}
+
+pub fn Control.new() -> Control {
+    Control { wanted: std.sync.Atomic.new(ANY_SLOT), stopping: std.sync.Atomic.new(false) }
+}
+
+pub fn Control.stop(c: Control) { c.stopping.store(true, .Release) }
+
+pub fn look(latest: std.sync.Mutex<Snapshot>) -> Snapshot { latest.with { mut v => v } }
+
+priv fn pick_slot(wanted: u32) -> u32 needs { pad_io.xinput.XInput } {
+    if wanted < pad_io.xinput.SLOTS { return wanted }
+    for i in 0..pad_io.xinput.SLOTS { if pad_io.xinput.poll(i, 0) is .Some(_) { return i } }
+    ANY_SLOT
+}
+
+/// Reads until `Control.stop` is called.
+pub fn read_loop(latest: std.sync.Mutex<Snapshot>, control: Control) needs { pad_io.xinput.XInput, pad_io.timer.Timer } fails { pad_io.timer.TimerError } {
+    let pacer = pad_io.timer.open(READ_HZ)?
+    let slot = ANY_SLOT
+    let packet: u32 = 0
+    let last_ns: u64 = 0
+    let idle: u32 = 0
+    while !control.stopping.load(.Acquire) {
+        pacer.wait()
+        // Asking Windows about an empty slot is slow, so look for a pad twice a second.
+        if slot == ANY_SLOT && idle % (READ_HZ / 2) == 0 { slot = pick_slot(control.wanted.load(.Acquire)) }
+        idle += 1
+        if slot == ANY_SLOT { continue }
+        let now = std.perf.now_ns()
+        if pad_io.xinput.poll(slot, now) is .Some(r) {
+            latest.with { mut v =>
+                if !v.connected || r.packet != packet {
+                    v.gap_ns = if v.connected && last_ns != 0 { now - last_ns } else { 0 }
+                    v.packets += 1
+                    last_ns = now
+                }
+                v.state = r.state
+                v.slot = slot
+                v.connected = true
+            }
+            packet = r.packet
+        } else {
+            latest.with { mut v => v = Snapshot { packets: v.packets } }
+            slot = ANY_SLOT
+            last_ns = 0
+            idle = 1
+        }
+    }
+    pacer.close()
+}

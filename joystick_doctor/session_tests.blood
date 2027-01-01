@@ -1,0 +1,44 @@
+namespace joystick_doctor.session
+
+priv fn wait_until(ready: || -> bool) -> bool {
+    let end = std.perf.now_ns() + 3000000000
+    while std.perf.now_ns() < end { if ready() { return true } }
+    false
+}
+
+@tag("driver") @timeout(ms: 12000)
+test "the reader counts new packets and notices when the pad leaves" {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.timer.Timer } {
+        let pacer = pad_io.timer.open(125)?
+        errdefer pacer.close()
+        let pad = pad_io.vigem.open()?
+        let latest = std.sync.Mutex.new(Snapshot {})
+        let control = Control.new()
+        let counted: u64 = 0
+        let opened = false
+        let left = false
+        scope {
+            let worker = fork { read_loop(latest, control)? }
+            opened = wait_until() {
+                pad.send(pad_core.PadState { rx: 1.0 }) ?? ()
+                let now = look(latest)
+                now.connected && now.state.rx == 1.0
+            }
+            let before = look(latest).packets
+            for i in 0..200 {
+                pad.send(pad_core.PadState { lx: i.to_f32() / 200.0 }) ?? ()
+                pacer.wait()
+            }
+            pacer.close()
+            counted = look(latest).packets - before
+            pad.close()
+            left = wait_until() { !look(latest).connected }
+            control.stop()
+            let _ = worker.join()
+        }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        assert opened
+        assert counted >= 190
+        assert left
+    }
+}

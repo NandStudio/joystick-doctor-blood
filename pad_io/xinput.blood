@@ -20,14 +20,26 @@ pub shareable extern service XInput {
 
 pub const SLOTS: u32 = 4
 
+@derive(Copy, Eq)
+pub struct Reading {
+    pub state: pad_core.PadState
+    /// Windows changes this number each time the pad reports something new.
+    pub packet: u32
+}
+
 /// The pad in `slot`, or `.None` when nothing is connected there.
-pub fn read(slot: u32, at_ns: u64) -> Option<pad_core.PadState> needs { XInput } {
+pub fn poll(slot: u32, at_ns: u64) -> Option<Reading> needs { XInput } {
     let raw = RawState {}
     if XInput.state(slot, mut raw) != 0 { return .None }
     let p = raw.pad
-    .Some(pad_core.from_xinput(pad_core.XPacket {
+    let state = pad_core.from_xinput(pad_core.XPacket {
         buttons: p.buttons, lt: p.lt, rt: p.rt, lx: p.lx, ly: p.ly, rx: p.rx, ry: p.ry
-    }, at_ns))
+    }, at_ns)
+    .Some(Reading { state, packet: raw.packet })
+}
+
+pub fn read(slot: u32, at_ns: u64) -> Option<pad_core.PadState> needs { XInput } {
+    if poll(slot, at_ns) is .Some(r) { .Some(r.state) } else { .None }
 }
 
 /// Which of the four slots have a pad.
