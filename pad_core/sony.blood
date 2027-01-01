@@ -39,3 +39,12 @@ pub fn parse_ds4(d: [u8], at_ns: u64) -> Option<PadState> {
     if d.len() >= 12 && d[0] == 0x11 { return .Some(sony(d, 3, 7, 10, at_ns)) }
     .None
 }
+
+/// Reads a report of a DualSense, by USB or Bluetooth.
+pub fn parse_ds5(d: [u8], at_ns: u64) -> Option<PadState> {
+    if d.len() == 64 && d[0] == 0x01 { return .Some(sony(d, 1, 8, 5, at_ns)) }
+    if d.len() >= 12 && d[0] == 0x31 { return .Some(sony(d, 2, 9, 6, at_ns)) }
+    // Until it is asked for more, by Bluetooth it sends the short report of a DualShock 4 in a longer envelope.
+    if d.len() >= 10 && d[0] == 0x01 { return .Some(sony(d, 1, 5, 8, at_ns)) }
+    .None
+}
