@@ -1,0 +1,39 @@
+namespace pad_io.timer
+
+@repr(transparent) @derive(Copy)
+pub struct Handle { priv raw: u64 }
+
+pub shareable extern service Timer {
+    fn open() -> Option<Handle> = "jd_timer_open"
+    fn wait(t: Handle, ns: u64) = "jd_timer_wait"
+    fn close(t: Handle) = "jd_timer_close"
+}
+
+@derive(Copy, Eq, Show)
+pub struct TimerError { pub hz: u32 }
+
+/// Holds a loop at a fixed rate. An ordinary sleep on Windows only reaches about 64 Hz.
+pub linear struct Pacer { priv handle: Handle, priv step_ns: u64, priv next_ns: u64 }
+
+pub fn open(hz: u32) -> Pacer needs { Timer } fails { TimerError } {
+    if hz == 0 { fail TimerError { hz } }
+    let .Some(handle) = Timer.open() else { fail TimerError { hz } }
+    let step_ns = 1000000000 / hz.to_u64()
+    Pacer { handle, step_ns, next_ns: std.perf.now_ns() + step_ns }
+}
+
+/// Waits for the next beat. Beats missed while the caller was busy are skipped.
+pub fn Pacer.wait(mut p: Pacer) needs { Timer } {
+    let now = std.perf.now_ns()
+    if now < p.next_ns {
+        Timer.wait(p.handle, p.next_ns - now)
+        p.next_ns += p.step_ns
+    } else {
+        p.next_ns = now + p.step_ns
+    }
+}
+
+pub fn Pacer.close(move p: Pacer) needs { Timer } {
+    let Pacer { handle, .. } = move p
+    Timer.close(handle)
+}
