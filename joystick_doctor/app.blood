@@ -144,8 +144,18 @@ priv fn App.meet(mut a: App, key: pad_core.ProfileKey, output: std.sync.Mutex<jo
 
 priv fn App.event(mut a: App, level: joystick_doctor.log.Level, text: str) needs { pad_io.clock.WallClock } { a.log.add(pad_io.clock.now_text(), level, text) }
 
+/// Leaves a file about something that should have worked.
+priv fn App.failed(mut a: App, what: str) needs { pad_io.clock.WallClock, pad_io.drivers.Drivers, std.sys.Fs } {
+    let r = joystick_doctor.failure.Report {
+        when: pad_io.clock.now_text(), what: what.clone(), windows: pad_io.drivers.windows_version()
+        bus: pad_io.drivers.Driver.ViGEmBus.installed(), hide: pad_io.drivers.Driver.HidHide.installed(), ps3: pad_io.drivers.Driver.DsHidMini.installed()
+        events: a.log.text()
+    }
+    if joystick_doctor.failure.write(a.folder, r) is .Some(path) { a.event(.Info, joystick_doctor.text.tr_value(a.lang, .FailureSaved, path)) }
+}
+
 /// Writes in the log what changed since the last look.
-priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock } {
+priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock, pad_io.drivers.Drivers, std.sys.Fs } {
     let (now, s, before, l) = (a.diagnosis.now, a.system, a.told, a.lang)
     if now.connected && !before.connected {
         a.event(.Info, joystick_doctor.text.tr_value(l, .LogOpen, joystick_doctor.text.pad_name(l, now.family, now.slot, a.diagnosis.own)))
@@ -167,6 +177,13 @@ priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock } {
         }
     }
     if a.notice != before.notice { if a.notice is .Some(k) { a.event(.Info, joystick_doctor.text.tr(l, k)) } }
+    if s.status != before.status {
+        if s.status is .Failed { code } { a.failed("virtual controller, ViGEm error $code") }
+        if s.status == .BusMissing { a.failed("ViGEmBus does not answer") }
+    }
+    if s.hiding != before.hiding && s.hiding is .Failed | .Stuck { a.failed("HidHide did not obey") }
+    if s.stage != before.stage && s.stage == .Failed && !silent { a.failed("installation or update") }
+    if a.notice != before.notice && a.notice == .Some(.ProfileUnsaved) { a.failed("the profile could not be written") }
     a.told = Told { connected: now.connected, status: s.status, hiding: s.hiding, job: s.job, stage: s.stage, notice: a.notice }
 }
 
@@ -324,7 +341,7 @@ pub fn App.update(
         .Profiles { msg } => a.manage(msg)
         .Log { msg } => match msg {
             .Clear => a.log = joystick_doctor.log.Log {}
-            .Copy => a.notice = .Some(if pad_io.drivers.copy_text(a.log.text()) { .LogCopied } else { .LogNotCopied })
+            .Copy => a.notice = .Some(if pad_io.drivers.copy_text(joystick_doctor.failure.scrub(a.log.text())) { .LogCopied } else { .LogNotCopied })
         }
         .Settings { msg } => if msg is .CheckUpdate | .Update {
             a.updates.asked = true

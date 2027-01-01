@@ -5,10 +5,18 @@ pub shareable extern service Drivers {
     fn page(which: u32) -> u32 = "jd_driver_page"
     fn folder(path: [u8]) -> u32 = "jd_open_folder"
     fn copy(text: [u8]) -> u32 = "jd_copy_text"
+    fn version(mut out: [u8]) -> std.ffi.CSize = "jd_windows_version"
 }
 
 /// Leaves text in the clipboard. Returns false when another program holds it.
 pub fn copy_text(text: str) -> bool needs { Drivers } { Drivers.copy(std.bytes.of_str(text)) != 0 }
+
+/// The version of Windows, as 10.0.26100.
+pub fn windows_version() -> str needs { Drivers } {
+    let out: [u8; 48] = [0; 48]
+    let n = Drivers.version(mut out).to_u64()
+    std.text.from_utf8_lossy(out[0..n])
+}
 
 /// Shows a folder in the Explorer. Returns false when it is not there.
 pub fn open_folder(path: str) -> bool needs { Drivers } { Drivers.folder(std.bytes.of_str(path)) != 0 }

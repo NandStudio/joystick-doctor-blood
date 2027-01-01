@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include <windows.h>
 #include <shellapi.h>
 
@@ -59,4 +60,15 @@ uint32_t jd_copy_text(const uint8_t *text, size_t len) {
     CloseClipboard();
     if (!kept) GlobalFree(block);
     return kept;
+}
+
+// The version of Windows, as 10.0.26100. Returns the bytes written.
+size_t jd_windows_version(uint8_t *out, size_t cap) {
+    typedef LONG(WINAPI * Ask)(OSVERSIONINFOW *);
+    OSVERSIONINFOW v = {.dwOSVersionInfoSize = sizeof v};
+    // GetVersionEx answers what the program's manifest says, not what is running.
+    Ask ask = (Ask)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
+    if (!ask || ask(&v) != 0) return 0;
+    int n = snprintf((char *)out, cap, "%lu.%lu.%lu", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber);
+    return n > 0 && (size_t)n < cap ? (size_t)n : 0;
 }

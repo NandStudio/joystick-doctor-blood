@@ -1,0 +1,20 @@
+namespace joystick_doctor.failure
+
+test "the name of the user is not in the file" {
+    assert scrub("C:\\Users\\Ana María\\AppData\\x and D:\\USERS\\bob") == "C:\\Users\\user\\AppData\\x and D:\\USERS\\user"
+    assert scrub("nothing to change") == "nothing to change"
+    assert scrub("\\users\\") == "\\users\\user"
+}
+
+test "each failure gets its own file with what is needed to understand it" {
+    provide { std.sys.MemFs } {
+        let r = Report { when: "2027-01-31T18:05:09", what: "virtual controller", windows: "10.0.26100", bus: true, events: "18:05:08  WARN  C:\\Users\\ana\\x\n" }
+        let .Some(a) = write("data", r) else { assert false; return }
+        let .Some(b) = write("data", r) else { assert false; return }
+        assert a == "data\\logs\\failure-20270131-180509.log"
+        assert b == "data\\logs\\failure-20270131-180509-2.log"
+        let text = std.sys.Fs.read_text(a)?
+        for part in ["what: virtual controller", "app: ${joystick_doctor.VERSION}", "windows: 10.0.26100", "ViGEmBus: installed", "HidHide: missing", "C:\\Users\\user\\x"] { assert text.contains(part) }
+        assert write("", r) is .None
+    }
+}

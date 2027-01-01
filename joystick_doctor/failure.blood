@@ -1,0 +1,52 @@
+namespace joystick_doctor.failure
+
+/// What goes in a file when something fails.
+pub struct Report {
+    pub when: str = ""
+    pub what: str = ""
+    pub windows: str = ""
+    pub bus: bool = false
+    pub hide: bool = false
+    pub ps3: bool = false
+    pub events: str = ""
+}
+
+/// Changes the name of the user in every path, so the file can be sent to someone.
+pub fn scrub(text: str) -> str {
+    let out = ""
+    let rest = text.clone()
+    while true {
+        let at = rest.lower().find("\\users\\") ?? rest.len()
+        if at == rest.len() { break }
+        let from = at + 7
+        // Names with spaces end at the next backslash.
+        let end = from
+        while end < rest.len() && rest.byte(end) != 92 && rest.byte(end) != 10 && rest.byte(end) != 34 { end += 1 }
+        out.push(rest[0..from])
+        out.push("user")
+        rest = rest[end..rest.len()].clone()
+    }
+    out.push(rest)
+    out
+}
+
+priv fn there(on: bool) -> str { if on { "installed" } else { "missing" } }
+
+pub fn Report.text(r: Report) -> str {
+    let events = if r.events.is_empty() { "(none)\n" } else { r.events.clone() }
+    scrub("Joystick Doctor failure\nwhen: ${r.when}\nwhat: ${r.what}\napp: ${joystick_doctor.VERSION} (Blood)\nwindows: ${r.windows}\n\nViGEmBus: ${there(r.bus)}\nHidHide: ${there(r.hide)}\nDsHidMini: ${there(r.ps3)}\n\nlast events:\n$events")
+}
+
+/// Writes the file without replacing another one. Returns where it is, or nothing when it could not be written.
+pub fn write(folder: str, r: Report) -> Option<str> needs { std.sys.Fs } {
+    if folder.is_empty() { return .None }
+    let stamp = r.when.replace("-", "").replace(":", "").replace("T", "-")
+    try {
+        std.sys.Fs.make_dir_all("$folder\\logs")?
+        let path = "$folder\\logs\\failure-$stamp.log"
+        let n: u32 = 2
+        while std.sys.Fs.exists(path)? { path = "$folder\\logs\\failure-$stamp-$n.log"; n += 1 }
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(r.text()))?
+        .Some(path)
+    } catch { std.sys.IoError { .. } => .None }
+}
