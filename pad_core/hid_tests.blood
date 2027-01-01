@@ -57,3 +57,11 @@ test "the short report of a Switch Pro Controller is not taken for the full one"
     let short: [u8; 12] = [0x3F, 0, 0, 8, 0, 128, 0, 128, 0, 128, 0, 128]
     assert parse_switch_pro(short, 0) is .None
 }
+
+test "the DualShock 3 is read as the Python engine does, with its own triggers" {
+    provide { std.sys.SystemFs } { assert agree("ds3", { d => parse_ds3(d, 0) })? == 200 }
+}
+
+test "pads sold for the PlayStation 3 are read as the Python engine does" {
+    provide { std.sys.SystemFs } { assert agree("clone", { d => parse_clone(d, TRIANGLE_FIRST[0..12], 0) })? == 200 }
+}

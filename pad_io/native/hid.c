@@ -52,6 +52,12 @@ int32_t jd_hid_write(hid_device *dev, const uint8_t *data, size_t len) { return 
 // Asks for feature report `data[0]` and leaves the answer in `data`.
 int32_t jd_hid_feature(hid_device *dev, uint8_t *data, size_t cap) { return hid_get_feature_report(dev, data, cap); }
 
+// Sends feature report `data[0]`.
+int32_t jd_hid_order(hid_device *dev, const uint8_t *data, size_t len) { return hid_send_feature_report(dev, data, len); }
+
+// What the device says its reports look like. Returns the bytes written, or less than zero.
+int32_t jd_hid_descriptor(hid_device *dev, uint8_t *out, size_t cap) { return hid_get_report_descriptor(dev, out, cap); }
+
 void jd_hid_close(hid_device *dev) { hid_close(dev); }
 
 // A number that changes when a HID device arrives or leaves. Far cheaper than listing them.

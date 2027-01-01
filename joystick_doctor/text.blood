@@ -232,7 +232,7 @@ pub fn tr_value(l: Lang, k: Key, value: str) -> str { tr(l, k).replace("{value}"
 pub fn pad_name(l: Lang, f: pad_core.Family, slot: u32) -> str {
     match f {
         .Xbox => tr_value(l, .PadName, "${slot + 1}")
-        .DualShock4 => "DualShock 4", .DualSense => "DualSense", .SwitchPro => "Switch Pro Controller"
+        .DualShock3 => "DualShock 3", .DualShock4 => "DualShock 4", .DualSense => "DualSense", .SwitchPro => "Switch Pro Controller"
     }
 }
 

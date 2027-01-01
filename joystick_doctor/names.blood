@@ -4,7 +4,7 @@ namespace joystick_doctor.text
 priv fn word(f: pad_core.Family, b: pad_core.Button) -> Option<(str, str)> {
     match f {
         .Xbox => .None
-        .DualShock4 | .DualSense => match b {
+        .DualShock3 | .DualShock4 | .DualSense => match b {
             .A => .Some(("Cross", "Equis")), .B => .Some(("Circle", "Círculo"))
             .X => .Some(("Square", "Cuadrado")), .Y => .Some(("Triangle", "Triángulo"))
             _ => .None
@@ -16,9 +16,10 @@ priv fn word(f: pad_core.Family, b: pad_core.Button) -> Option<(str, str)> {
 priv fn printed(f: pad_core.Family, b: pad_core.Button) -> str {
     match f {
         .Xbox => b.name()
-        .DualShock4 | .DualSense => match b {
-            .Lb => "L1", .Rb => "R1", .Lt => "L2", .Rt => "R2", .Ls => "L3", .Rs => "R3", .Guide => "PS", .Start => "Options"
-            .Back => if f == .DualSense { "Create" } else { "Share" }
+        .DualShock3 | .DualShock4 | .DualSense => match b {
+            .Lb => "L1", .Rb => "R1", .Lt => "L2", .Rt => "R2", .Ls => "L3", .Rs => "R3", .Guide => "PS"
+            .Start => if f == .DualShock3 { "Start" } else { "Options" }
+            .Back => match f { .DualShock3 => "Select", .DualSense => "Create", _ => "Share" }
             _ => b.name()
         }
         .SwitchPro => match b { .Lb => "L", .Rb => "R", .Lt => "ZL", .Rt => "ZR", .Guide => "Home", _ => b.name() }

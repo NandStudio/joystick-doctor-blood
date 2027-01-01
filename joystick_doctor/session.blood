@@ -129,6 +129,8 @@ priv fn watch_loop(found: std.sync.Mutex<Found>, output: std.sync.Mutex<Output>,
             }
             let all = hid.clone()
             for d in pad_io.source.xbox() { all.push(d.clone()) }
+            // The first one that answers is opened, and a quiet one always seems to.
+            all = pad_io.source.quiet_last(all)
             // The virtual controller of this app is not one to read.
             let own = output.with { mut o => if o.status is .On { slot } { slot } else { pad_io.source.NO_SLOT } }
             found.with { mut f =>

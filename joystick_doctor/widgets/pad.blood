@@ -33,7 +33,7 @@ priv const SWAPPED: [(pad_core.Button, pad_core.Button); 4] = [(.A, .B), (.B, .A
 priv fn letter(f: pad_core.Family, b: pad_core.Button, name: str) -> str {
     match f {
         .Xbox => name.clone()
-        .DualShock4 | .DualSense => ""
+        .DualShock3 | .DualShock4 | .DualSense => ""
         .SwitchPro => {
             for pair in SWAPPED { if pair.0 == b { return pair.1.name() } }
             ""
@@ -124,7 +124,7 @@ pub fn paint_pad(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, f: pad_
         let at = scaled(key.1.x, key.1.y, k)
         circle(mut c, at, key.2 * k, 2.5 * k, rest)
         if s.pressed(key.0) { disc(mut c, at, (key.2 + 1.0) * k, ink) }
-        if !key.3.is_empty() && (f == .DualShock4 || f == .DualSense) {
+        if !key.3.is_empty() && f.shapes() {
             paint_shape(mut c, key.0, at, k, if s.pressed(key.0) { p.paper } else { p.muted })
         }
     }

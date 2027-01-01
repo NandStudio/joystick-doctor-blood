@@ -1,0 +1,51 @@
+namespace pad_core
+
+/// A DualShock 3 by USB says nothing until it gets this feature report.
+pub const DS3_START: [u8; 5] = [0xF4, 0x42, 0x0C, 0x00, 0x00]
+
+priv const DS3_BITS: [(u32, Button); 15] = [
+    (0x01, .Back), (0x02, .Ls), (0x04, .Rs), (0x08, .Start)
+    (0x10, .DpadUp), (0x20, .DpadRight), (0x40, .DpadDown), (0x80, .DpadLeft)
+    (0x400, .Lb), (0x800, .Rb), (0x1000, .Y), (0x2000, .B), (0x4000, .A), (0x8000, .X)
+    (0x10000, .Guide)
+]
+
+/// Reads the report of a DualShock 3 made by Sony. Nothing for any other report.
+pub fn parse_ds3(all: [u8], at_ns: u64) -> Option<PadState> {
+    let d = if all.len() >= 20 && all[0] == 0x01 { all[1..all.len()] } else { all[0..all.len()] }
+    if d.len() < 20 || d[0] != 0 { return .None }
+    let bits = d[1].to_u32() | d[2].to_u32() << 8 | d[3].to_u32() << 16
+    let held: u32 = 0
+    for pair in DS3_BITS { if bits & pair.0 != 0 { held |= pair.1.bit() } }
+    // Bytes 13 to 16 are how hard the direction pad is pressed.
+    let lt = if d[17] == 0 && bits & 0x100 != 0 { 1.0 } else { trigger_u8(d[17]) }
+    let rt = if d[18] == 0 && bits & 0x200 != 0 { 1.0 } else { trigger_u8(d[18]) }
+    .Some(PadState { lx: axis_u8(d[5]), ly: -axis_u8(d[6]), rx: axis_u8(d[7]), ry: -axis_u8(d[8]), lt, rt, held, at_ns })
+}
+
+priv const TRIANGLE_FIRST: [Button; 13] = [.Y, .B, .A, .X, .Lb, .Rb, .Lt, .Rt, .Back, .Start, .Ls, .Rs, .Guide]
+priv const SQUARE_FIRST: [Button; 13] = [.X, .A, .B, .Y, .Lb, .Rb, .Lt, .Rt, .Back, .Start, .Ls, .Rs, .Guide]
+
+/// The buttons of a pad sold for the PlayStation 3, in the order it numbers them.
+pub fn clone_buttons(vendor: u32, product: u32) -> Option<[Button; 13]> {
+    match (vendor, product) {
+        (0x2563, 0x0575) | (0x2563, 0x0523) => .Some(TRIANGLE_FIRST)
+        (0x20D6, 0xCA6D) => .Some(SQUARE_FIRST)
+        _ => .None
+    }
+}
+
+/// Reads one of those pads when it does not describe its reports.
+pub fn parse_clone(all: [u8], names: [Button], at_ns: u64) -> Option<PadState> {
+    let d = if all.len() > 8 && all[0] == 0x01 { all[1..all.len()] } else { all[0..all.len()] }
+    if d.len() < 5 { return .None }
+    let s = PadState { lx: axis_u8(d[0]), ly: -axis_u8(d[1]), rx: axis_u8(d[2]), ry: -axis_u8(d[3]), held: hat_bits(d[4]), at_ns }
+    s.press(d, 5, names)
+    .Some(s)
+}
+
+/// Sets the buttons that two bytes at `at` hold, as many as there are.
+priv fn PadState.press(mut s: PadState, d: [u8], at: u64, names: [Button]) {
+    let bits = (if d.len() > at { d[at].to_u32() } else { 0 }) | (if d.len() > at + 1 { d[at + 1].to_u32() << 8 } else { 0 })
+    for i in 0..names.len() { s.set(names[i], bits >> i.to_u32() & 1 != 0) }
+}

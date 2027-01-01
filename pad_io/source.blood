@@ -12,6 +12,8 @@ pub struct Device {
     pub product: u32 = 0
     /// Where Windows keeps it. Empty for the ones read through XInput.
     pub path: str = ""
+    /// What it calls itself, for the models that share a family.
+    pub name: str = ""
 }
 
 /// Tells apart two controllers of the same model.
@@ -22,11 +24,21 @@ pub fn known(all: [pad_io.hid.HidInfo]) -> Vec<Device> {
     let out: Vec<Device> = []
     for d in all {
         if pad_core.family_of(d.vendor, d.product) is .Some(family) {
-            out.push(Device { family, vendor: d.vendor, product: d.product, path: d.path.clone() })
+            let name = if pad_core.clone_buttons(d.vendor, d.product) is .Some(_) { d.name.clone() } else { "" }
+            out.push(Device { family, vendor: d.vendor, product: d.product, path: d.path.clone(), name })
         }
     }
     out
 }
+
+/// Sony and Nintendo controllers report all the time. The others may say nothing until something moves.
+pub fn Device.chatty(d: Device) -> bool { chatty(d.vendor) }
+
+priv fn names_of(vendor: u32, product: u32) -> Vec<pad_core.Button> {
+    if pad_core.clone_buttons(vendor, product) is .Some(n) { n.to_vec() } else { pad_core.USUAL_BUTTONS.to_vec() }
+}
+
+priv fn chatty(vendor: u32) -> bool { vendor == 0x054C || vendor == 0x057E }
 
 pub fn xbox() -> Vec<Device> needs { pad_io.xinput.XInput } {
     let out: Vec<Device> = []
@@ -38,6 +50,14 @@ pub fn xbox() -> Vec<Device> needs { pad_io.xinput.XInput } {
     out
 }
 
+/// The same controllers with the ones that may say nothing at the end.
+pub fn quiet_last(all: [Device]) -> Vec<Device> {
+    let out: Vec<Device> = []
+    for d in all { if d.path.is_empty() || d.chatty() { out.push(d.clone()) } }
+    for d in all { if !d.path.is_empty() && !d.chatty() { out.push(d.clone()) } }
+    out
+}
+
 @derive(Copy, Eq)
 pub enum Poll {
     Lost
@@ -46,7 +66,6 @@ pub enum Poll {
 }
 
 /// A controller being read.
-@derive(Copy)
 pub struct Source {
     pub family: pad_core.Family = .Xbox
     pub slot: u32 = NO_SLOT
@@ -56,14 +75,24 @@ pub struct Source {
     priv packet: u32 = 0
     priv last: pad_core.PadState = pad_core.PadState {}
     priv heard_ns: u64 = 0
+    /// Button 1, button 2 and so on.
+    priv names: Vec<pad_core.Button> = []
+    priv layout: Option<pad_core.HidLayout> = .None
+    /// The trigger axis carries both triggers.
+    priv shared: bool = false
 }
 
 /// More than Windows keeps for a device.
 priv const MOST_WAITING: u64 = 128
 
-priv fn parse(f: pad_core.Family, d: [u8], at_ns: u64) -> Option<pad_core.PadState> {
-    match f {
+priv fn parse(mut s: Source, d: [u8], at_ns: u64) -> Option<pad_core.PadState> {
+    match s.family {
         .Xbox => .None
+        .DualShock3 => {
+            if s.vendor == 0x054C { return pad_core.parse_ds3(d, at_ns) }
+            if s.layout is .Some(l) { return pad_core.parse_layout(d, l, s.last, mut s.shared, s.names, at_ns) }
+            pad_core.parse_clone(d, s.names, at_ns)
+        }
         .DualShock4 => pad_core.parse_ds4(d, at_ns)
         .DualSense => pad_core.parse_ds5(d, at_ns)
         .SwitchPro => pad_core.parse_switch_pro(d, at_ns)
@@ -87,6 +116,7 @@ priv fn wake(f: pad_core.Family, h: pad_io.hid.Handle) needs { pad_io.hid.Hid } 
     let data: [u8; 128] = [0; 128]
     match f {
         .Xbox => { }
+        .DualShock3 => { let _ = pad_io.hid.Hid.order(h, pad_core.DS3_START) }
         .DualShock4 => { data[0] = 0x02; let _ = pad_io.hid.Hid.feature(h, mut data) }
         .DualSense => { data[0] = 0x05; let _ = pad_io.hid.Hid.feature(h, mut data) }
         .SwitchPro => {
@@ -109,12 +139,18 @@ priv const ANSWER_NS: u64 = 1000000000
 
 /// Starts reading a controller. Nothing when it does not answer within a second.
 pub fn open(d: Device) -> Option<Source> needs { pad_io.xinput.XInput, pad_io.hid.Hid } {
-    let s = Source { family: d.family, slot: d.slot, vendor: d.vendor, product: d.product }
+    let s = Source { family: d.family, slot: d.slot, vendor: d.vendor, product: d.product, names: names_of(d.vendor, d.product) }
     if d.path.is_empty() {
         return if pad_io.xinput.poll(d.slot, 0) is .Some(_) { .Some(s) } else { .None }
     }
     let .Some(h) = pad_io.hid.Hid.open(std.bytes.of_str(d.path)) else { return .None }
     s.handle = .Some(h)
+    if !d.chatty() {
+        let raw: [u8; 4096] = [0; 4096]
+        let n = pad_io.hid.Hid.descriptor(h, mut raw)
+        if n > 0 { s.layout = pad_core.layout(raw[0..n.to_u64()]) }
+        return .Some(s)
+    }
     wake(d.family, h)
     let end = std.perf.now_ns() + ANSWER_NS
     while std.perf.now_ns() < end {
@@ -138,7 +174,7 @@ priv fn Source.listen(mut s: Source, h: pad_io.hid.Handle, wait_ms: i32) -> Poll
         if n == 0 { break }
         wait = 0
         let now = std.perf.now_ns()
-        let .Some(got) = parse(s.family, data[0..n.to_u64()], now) else { continue }
+        let .Some(got) = parse(mut s, data[0..n.to_u64()], now) else { continue }
         s.heard_ns = now
         let before = s.last
         before.at_ns = now
@@ -155,7 +191,7 @@ pub fn Source.poll(mut s: Source) -> Poll needs { pad_io.xinput.XInput, pad_io.h
     let now = std.perf.now_ns()
     if s.handle is .Some(h) {
         let got = s.listen(h, 0)
-        if now > s.heard_ns && now - s.heard_ns > SILENCE_NS { return .Lost }
+        if chatty(s.vendor) && now > s.heard_ns && now - s.heard_ns > SILENCE_NS { return .Lost }
         return got
     }
     let .Some(got) = pad_io.xinput.poll(s.slot, now) else { return .Lost }

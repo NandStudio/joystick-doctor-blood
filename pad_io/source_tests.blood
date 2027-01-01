@@ -12,6 +12,23 @@ test "only the controllers with a reader are offered and equal ones stay apart" 
     assert Device { slot: 2 }.id() == "xinput:2"
 }
 
+test "a controller that may say nothing waits behind the ones that answer" {
+    let quiet = Device { family: .DualShock3, vendor: 0x2563, product: 0x0575, path: "a" }
+    let sony = Device { family: .DualShock3, vendor: 0x054C, product: 0x0268, path: "b" }
+    let order = quiet_last([quiet.clone(), sony.clone(), Device { slot: 0 }])
+    assert order == [sony, Device { slot: 0 }, quiet]
+}
+
+test "a pad sold for the PlayStation 3 keeps its button order with its descriptor" {
+    // Four axes of one byte and eight buttons.
+    let text = [0x05u8, 1, 0x15, 0, 0x26, 255, 0, 0x75, 8, 0x95, 4, 0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35, 0x81, 2, 0x05, 9, 0x19, 1, 0x29, 8, 0x25, 1, 0x75, 1, 0x95, 8, 0x81, 2]
+    let s = Source { family: .DualShock3, vendor: 0x2563, product: 0x0575, names: names_of(0x2563, 0x0575), layout: pad_core.layout(text) }
+    let .Some(got) = parse(mut s, [255, 128, 128, 0, 0b01000100], 0) else { assert false; return }
+    assert got.held == pad_core.Button.A.bit()
+    assert got.lt == 1.0
+    assert got.ry == 1.0
+}
+
 test "the Switch Pro Controller is asked for its full report in this order" {
     assert USB_HELLO == [0x02, 0x03, 0x02, 0x04]
     let order = padded(FULL_REPORT)

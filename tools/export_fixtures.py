@@ -227,6 +227,28 @@ def main(source, out):
                 if answer and name == "ds4":
                     answer[4:6] = data[8] / 255, data[9] / 255
                 yield {"family": name, "data": list(data), "out": answer}
+        from engine.device import ds3
+
+        for i in range(200):
+            size = (19, 20, 49, 48)[i % 4]
+            data = bytes([1, 0] if size == 49 else [0]) + bytes(rng.randrange(256) for _ in range(49))
+            data = data[:size]
+            if i % 5 == 0:
+                data = data[:17] + bytes(len(data) - 17)
+            answer = row(ds3.parse_native(data)) if size > 19 else None
+            # The engine reads how hard the direction pad is pressed, one key before these triggers.
+            if answer:
+                body = data[1:] if data[0] == 1 else data
+                for k, bit in ((0, 1), (1, 2)):
+                    answer[4 + k] = body[17 + k] / 255 or float(bool(body[2] & bit))
+            yield {"family": "ds3", "data": list(data), "out": answer}
+        for i in range(200):
+            size = (4, 5, 6, 7, 8, 27)[i % 6]
+            data = bytes(rng.randrange(256) for _ in range(27))[:size]
+            if i % 12 == 11:
+                data = bytes([1]) + data[1:]
+            answer = row(ds3.parse_clone_hid(data)) if size > 4 else None
+            yield {"family": "clone", "data": list(data), "out": answer}
 
     def layout_cases():
         """Descriptors with the readings they give, one after another, since a short report keeps what came before."""

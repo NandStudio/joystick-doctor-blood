@@ -11,6 +11,8 @@ pub shareable extern service Hid {
     fn read(h: Handle, mut out: [u8], wait_ms: i32) -> i32 = "jd_hid_read"
     fn write(h: Handle, data: [u8]) -> i32 = "jd_hid_write"
     fn feature(h: Handle, mut data: [u8]) -> i32 = "jd_hid_feature"
+    fn order(h: Handle, data: [u8]) -> i32 = "jd_hid_order"
+    fn descriptor(h: Handle, mut out: [u8]) -> i32 = "jd_hid_descriptor"
     fn close(h: Handle) = "jd_hid_close"
 }
 
