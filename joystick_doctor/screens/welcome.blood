@@ -1,0 +1,29 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq) pub enum WelcomeMsg { Install, Later }
+
+/// Takes the whole window, so nothing behind it can be reached by mistake.
+pub fn welcome<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, bus: bool, hide: bool, send: WelcomeMsg -> Msg
+) {
+    let page = v.style(ui.Style { bg: .Some(p.paper) })
+    v.col("welcome", ui.Box { style: page, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        v.col("card", ui.Box { style: v.style(p.card()), w: .Fixed { pt: 560.0 }, gap: 14.0 }) { mut v =>
+            v.describe_dialog()
+            v.text("title", joystick_doctor.text.tr(l, if !bus && !hide { .TwoMissing } else { .OneMissing }), v.style(p.title()))
+            for d in [pad_io.drivers.Driver.ViGEmBus, .HidHide] {
+                if if d == .ViGEmBus { bus } else { hide } { continue }
+                v.col(d.name(), ui.Box { gap: 4.0 }) { mut v =>
+                    v.text("name", d.name(), v.style(p.strong()))
+                    v.text("what", joystick_doctor.text.tr(l, if d == .ViGEmBus { .BusPurpose } else { .HidePurpose }), v.style(p.body()))
+                }
+            }
+            v.text("note", joystick_doctor.text.tr(l, .MissingNote), v.style(p.quiet()))
+            v.row("options", ui.Box { gap: 8.0 }) { mut v =>
+                v.key(.Escape, ui.Mods {}, send(.Later))
+                joystick_doctor.widgets.primary(mut v, p, "install", joystick_doctor.text.tr(l, .GoInstall), send(.Install))
+                joystick_doctor.widgets.on_card(mut v, p, "later", joystick_doctor.text.tr(l, .Later), send(.Later))
+            }
+        }
+    }
+}

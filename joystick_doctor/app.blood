@@ -12,6 +12,7 @@ priv const MIN_HEIGHT: f32 = 640.0
     System { msg: joystick_doctor.screens.SystemMsg }
     Settings { msg: joystick_doctor.screens.SettingsMsg }
     Log { msg: joystick_doctor.screens.LogMsg }
+    Welcome { msg: joystick_doctor.screens.WelcomeMsg }
 }
 
 /// What the log last told about.
@@ -56,12 +57,15 @@ pub struct App {
     /// What the pad being read says of itself, when its button map can be chosen.
     priv descriptor: str = ""
     priv changed_ns: u64 = 0
+    /// The first start tells which drivers are missing.
+    pub welcoming: bool = false
     pub log: joystick_doctor.log.Log = joystick_doctor.log.Log {}
     priv told: Told = Told {}
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
     let p = joystick_doctor.theme.Palette.of(a.mode)
+    if a.welcoming { joystick_doctor.screens.welcome(mut v, p, a.lang, a.system.bus, a.system.hide) { msg => Msg.Welcome { msg } }; return }
     let area = ui.Size {
         w: v.width() - joystick_doctor.screens.SIDEBAR_WIDTH, h: v.height() - joystick_doctor.screens.STATUS_HEIGHT
     }
@@ -317,6 +321,14 @@ pub fn App.manage(mut a: App, m: joystick_doctor.screens.ProfilesMsg) needs { st
     }
 }
 
+/// Looks at the drivers once, the first time this user opens the app.
+pub fn App.greet(mut a: App) needs { pad_io.drivers.Drivers } {
+    if a.prefs.welcomed { return }
+    a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()
+    a.system.hide = pad_io.drivers.Driver.HidHide.installed()
+    a.welcoming = !a.system.bus || !a.system.hide
+}
+
 pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
@@ -342,6 +354,12 @@ pub fn App.update(
             a.changed()
         }
         .Profiles { msg } => a.manage(msg)
+        .Welcome { msg } => {
+            a.welcoming = false
+            a.prefs.welcomed = true
+            a.keep_prefs()
+            if msg == .Install { a.go(.System, mut cmds) } else { cmds.focus(a.at.entry()) }
+        }
         .Log { msg } => match msg {
             .Clear => a.log = joystick_doctor.log.Log {}
             .Copy => a.notice = .Some(if pad_io.drivers.copy_text(joystick_doctor.failure.scrub(a.log.text())) { .LogCopied } else { .LogNotCopied })
@@ -398,6 +416,7 @@ pub fn run(
     fonts: Option<str>, folder: str, old_folder: str
 ) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
     let a = App.open(windows, folder, old_folder)
+    a.greet()
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
     if fonts is .Some(folder) {

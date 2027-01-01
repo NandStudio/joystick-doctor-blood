@@ -710,3 +710,33 @@ test "the log tells once each thing that happens" {
         assert a.log.rows.len() == 0
     }
 }
+
+test "the first start tells what is missing and does not ask again" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
+        let setup = std.sync.Mutex.new(joystick_doctor.setup.Setup {})
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App.open(.En, "data", "")
+        a.welcoming = true
+        a.system.bus = true
+        let one = sees(a)
+        a.system.bus = false
+        let two = sees(a)
+        a.update(.Welcome { msg: .Install }, latest, measuring, output, found, setup, mut cmds)
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
+        let _ = std.sync.Mutex.into_inner(move setup)
+        assert one.contains("A driver is missing") && one.contains("HidHide") && !one.contains("ViGEmBus")
+        assert two.contains("Two drivers are missing") && two.contains("ViGEmBus")
+        assert !two.contains("Diagnosis")
+        assert a.at == .System && !a.welcoming
+        let next = App.open(.En, "data", "")
+        next.greet()
+        assert !next.welcoming
+    }
+}

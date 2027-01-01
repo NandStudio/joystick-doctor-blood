@@ -5,7 +5,7 @@ namespace joystick_doctor.prefs
 /// The button map that someone chose for a pad, by what the pad says of itself.
 @derive(Eq) pub struct Choice { pub descriptor: str, pub board: pad_core.Board }
 
-@derive(Eq) pub struct Prefs { pub language: Language = .System, pub theme: joystick_doctor.theme.Mode = .Light, pub boards: Vec<Choice> = [], pub debug: bool = false }
+@derive(Eq) pub struct Prefs { pub language: Language = .System, pub theme: joystick_doctor.theme.Mode = .Light, pub boards: Vec<Choice> = [], pub debug: bool = false, pub welcomed: bool = false }
 
 pub fn Prefs.board(p: Prefs, descriptor: str) -> Option<pad_core.Board> {
     for c in p.boards { if c.descriptor == descriptor { return .Some(c.board) } }
@@ -20,7 +20,7 @@ pub fn Prefs.choose(mut p: Prefs, descriptor: str, board: pad_core.Board) {
 }
 
 /// The names are the ones the Python app uses.
-@derive(std.Json) priv struct PrefsJson { language: str = "system", theme: str = "light", generic_maps: std.Map<str, str> = std.Map.new(), debug: bool = false }
+@derive(std.Json) priv struct PrefsJson { language: str = "system", theme: str = "light", generic_maps: std.Map<str, str> = std.Map.new(), debug: bool = false, welcomed: bool = false }
 
 pub fn Language.resolve(c: Language, windows: joystick_doctor.text.Lang) -> joystick_doctor.text.Lang {
     match c { .System => windows, .En => .En, .Es => .Es }
@@ -34,7 +34,7 @@ pub fn decode(text: str) -> Prefs {
         if pad_core.board_named(id) is .Some(board) { boards.push(Choice { descriptor: descriptor.clone(), board }) }
     }
     Prefs {
-        boards, debug: j.debug
+        boards, debug: j.debug, welcomed: j.welcomed
         language: if j.language == "en" { .En } else if j.language == "es" { .Es } else { .System }
         theme: if j.theme == "dark" { .Dark } else if j.theme == "contrast" { .Contrast } else { .Light }
     }
@@ -44,7 +44,7 @@ pub fn encode(p: Prefs) -> str {
     let maps: std.Map<str, str> = std.Map.new()
     for c in p.boards { maps.insert(c.descriptor.clone(), c.board.id()) }
     std.json.encode_pretty(PrefsJson {
-        generic_maps: maps, debug: p.debug
+        generic_maps: maps, debug: p.debug, welcomed: p.welcomed
         language: match p.language { .System => "system", .En => "en", .Es => "es" }
         theme: match p.theme { .Light => "light", .Dark => "dark", .Contrast => "contrast" }
     })
