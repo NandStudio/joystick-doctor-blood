@@ -1,0 +1,32 @@
+namespace joystick_doctor.widgets
+
+priv const BAR_W: f32 = 190.0
+priv const BAR_H: f32 = 14.0
+
+priv fn paint_bar(mut c: ui.canvas.Ctx, amount: f32) {
+    let y = BAR_H * 0.5
+    let rail = ui.canvas.StrokeStyle { width: 2.0, ink: joystick_doctor.theme.line(), caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(y, y), ui.canvas.Pt.new(BAR_W - y, y), rail)
+    if amount <= 0.0 { return }
+    let end = y + (BAR_W - 2.0 * y) * std.f32.clamp(amount, 0.0, 1.0)
+    let fill = ui.canvas.StrokeStyle { width: BAR_H - 2.0, ink: joystick_doctor.theme.ink(), caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(y, y), ui.canvas.Pt.new(end, y), fill)
+}
+
+priv fn trigger<Msg>(mut v: ui.View<Msg>, name: str, amount: f32) {
+    v.row(name, ui.Box { gap: 14.0, align: .Center }) { mut v =>
+        v.col("label", ui.Box { w: .Fixed { pt: 22.0 } }) { mut v =>
+            v.text("name", name, v.style(joystick_doctor.theme.number()))
+        }
+        v.canvas("bar", ui.Size { w: BAR_W, h: BAR_H }) { mut c, _ => paint_bar(mut c, amount) }
+        v.text("value", pad_core.plain2(amount), v.style(joystick_doctor.theme.number()))
+    }
+}
+
+pub fn triggers<Msg>(mut v: ui.View<Msg>, key: str, s: pad_core.PadState) {
+    v.col(key, ui.Box { style: v.style(joystick_doctor.theme.card()), gap: 10.0 }) { mut v =>
+        v.text("name", "Triggers", v.style(joystick_doctor.theme.heading()))
+        trigger(mut v, "LT", s.lt)
+        trigger(mut v, "RT", s.rt)
+    }
+}

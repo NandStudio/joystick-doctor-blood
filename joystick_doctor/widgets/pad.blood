@@ -1,0 +1,108 @@
+namespace joystick_doctor.widgets
+
+priv const LEFT_STICK: ui.canvas.Pt = ui.canvas.Pt { x: 128.5, y: 91.3 }
+priv const RIGHT_STICK: ui.canvas.Pt = ui.canvas.Pt { x: 382.8, y: 193.5 }
+priv const DPAD: ui.canvas.Pt = ui.canvas.Pt { x: 209.0, y: 191.0 }
+priv const STICK_TRAVEL: f32 = 14.0
+
+/// Round buttons: where each one is, its radius and the name printed on it.
+priv fn round_keys() -> Vec<(pad_core.Button, ui.canvas.Pt, f32, str)> {
+    [
+        (.Y, ui.canvas.Pt.new(466.8, 57.9), 21.0, "Y")
+        (.X, ui.canvas.Pt.new(423.9, 98.9), 21.0, "X")
+        (.B, ui.canvas.Pt.new(508.7, 99.0), 21.0, "B")
+        (.A, ui.canvas.Pt.new(466.8, 139.5), 21.0, "A")
+        (.Back, ui.canvas.Pt.new(236.9, 100.3), 13.0, "")
+        (.Start, ui.canvas.Pt.new(359.3, 100.8), 13.0, "")
+        (.Guide, ui.canvas.Pt.new(298.1, 68.0), 16.0, "")
+    ]
+}
+
+/// How far an input is pressed, from 0 to 1.
+pub fn level(s: pad_core.PadState, b: pad_core.Button) -> f32 {
+    match b {
+        .Lt => s.lt
+        .Rt => s.rt
+        _ => if s.pressed(b) { 1.0 } else { 0.0 }
+    }
+}
+
+/// The largest drawing with the pad's proportions that fits in `w` by `h`.
+pub fn pad_size(w: f32, h: f32) -> ui.Size {
+    let k = std.f32.min(w / ART_W, h / ART_H)
+    ui.Size { w: ART_W * k, h: ART_H * k }
+}
+
+priv fn scaled(x: f32, y: f32, k: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x * k, y * k) }
+
+priv fn outline(mut c: ui.canvas.Ctx, rows: [[f32; 4]], k: f32, width: f32, ink: ui.Color) {
+    let st = ui.canvas.StrokeStyle { width: width * k, ink, caps: ui.CAP_ROUND }
+    let last = rows[rows.len() - 1]
+    let from = scaled(last[2], last[3], k)
+    for r in rows {
+        let to = scaled(r[2], r[3], k)
+        c.quad_bezier(from, scaled(r[0], r[1], k), to, st)
+        from = to
+    }
+}
+
+priv fn paint_cap(mut c: ui.canvas.Ctx, home: ui.canvas.Pt, x: f32, y: f32, down: bool, k: f32) {
+    let well = scaled(home.x, home.y, k)
+    let at = stick_point(well, STICK_TRAVEL * k, x, y)
+    circle(mut c, well, 44.0 * k, 2.5 * k, joystick_doctor.theme.line())
+    let moved = x * x + y * y > 0.02
+    let ink = if moved || down { joystick_doctor.theme.ink() } else { joystick_doctor.theme.line() }
+    circle(mut c, at, 24.0 * k, (if moved { 4.0 } else { 2.5 }) * k, ink)
+    if down { disc(mut c, at, 24.0 * k, ink) }
+}
+
+priv fn paint_arm(mut c: ui.canvas.Ctx, dx: f32, dy: f32, k: f32) {
+    let from = scaled(DPAD.x + dx * 20.0, DPAD.y + dy * 20.0, k)
+    let to = scaled(DPAD.x + dx * 32.0, DPAD.y + dy * 32.0, k)
+    c.line(from, to, ui.canvas.StrokeStyle { width: 20.0 * k, ink: joystick_doctor.theme.ink(), caps: ui.CAP_ROUND })
+}
+
+/// Draws the controller at `k` times its original size.
+pub fn paint_pad(mut c: ui.canvas.Ctx, s: pad_core.PadState, k: f32) {
+    let rest = joystick_doctor.theme.line()
+    let ink = joystick_doctor.theme.ink()
+    outline(mut c, BODY, k, 3.0, rest)
+    outline(mut c, LB_SHAPE, k, 2.0, rest)
+    outline(mut c, RB_SHAPE, k, 2.0, rest)
+    if s.pressed(.Lb) { outline(mut c, LB_SHAPE, k, 9.0, ink) }
+    if s.pressed(.Rb) { outline(mut c, RB_SHAPE, k, 9.0, ink) }
+
+    circle(mut c, scaled(DPAD.x, DPAD.y, k), 57.0 * k, 2.5 * k, rest)
+    outline(mut c, CROSS, k, 2.5, rest)
+    if s.pressed(.DpadUp) { paint_arm(mut c, 0.0, -1.0, k) }
+    if s.pressed(.DpadDown) { paint_arm(mut c, 0.0, 1.0, k) }
+    if s.pressed(.DpadLeft) { paint_arm(mut c, -1.0, 0.0, k) }
+    if s.pressed(.DpadRight) { paint_arm(mut c, 1.0, 0.0, k) }
+
+    paint_cap(mut c, LEFT_STICK, s.lx, s.ly, s.pressed(.Ls), k)
+    paint_cap(mut c, RIGHT_STICK, s.rx, s.ry, s.pressed(.Rs), k)
+
+    for key in round_keys() {
+        let at = scaled(key.1.x, key.1.y, k)
+        circle(mut c, at, key.2 * k, 2.5 * k, rest)
+        if s.pressed(key.0) { disc(mut c, at, (key.2 + 1.0) * k, ink) }
+    }
+}
+
+/// The controller as it is right now, as large as `w` by `h` allows.
+pub fn pad<Msg>(mut v: ui.View<Msg>, key: str, s: pad_core.PadState, w: f32, h: f32) {
+    let size = pad_size(w, h)
+    let k = size.w / ART_W
+    v.stack(key, ui.Box { w: .Fixed { pt: size.w }, h: .Fixed { pt: size.h } }) { mut v =>
+        v.canvas("art", size) { mut c, _ => paint_pad(mut c, s, k) }
+        for b in round_keys() {
+            if b.3.is_empty() { continue }
+            let text = 18.0 * k
+            let at = ui.Insets { left: (b.1.x - b.2) * k, top: b.1.y * k - text * 0.68, right: 0.0, bottom: 0.0, specified: true }
+            let color = if s.pressed(b.0) { joystick_doctor.theme.paper() } else { joystick_doctor.theme.muted() }
+            v.col(b.3, ui.Box { w: .Fixed { pt: (b.1.x + b.2) * k }, align: .Center, pad: at }) { mut v =>
+                v.text("t", b.3, v.style(ui.Style { color: .Some(color), font: ui.Font { size_pt: text } }))
+            }
+        }
+    }
+}
