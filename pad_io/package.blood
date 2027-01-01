@@ -5,7 +5,7 @@ Package {
     caps: []
     deps: [Dep { name: "pad_core" }]
     ffi: Ffi {
-        symbols: ["jd_*"]
-        windows: Link { c_sources: ["native/xinput.c"] }
+        symbols: ["jd_*", "vigem_*"]
+        windows: Link { c_sources: ["native/xinput.c", "vendor/vigem/ViGEmClient.cpp"], include_dirs: ["vendor/vigem"], libs: ["setupapi"] }
     }
 }

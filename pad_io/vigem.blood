@@ -1,0 +1,88 @@
+namespace pad_io.vigem
+
+@repr(transparent) @derive(Copy)
+pub struct Client { priv raw: u64 }
+@repr(transparent) @derive(Copy)
+pub struct Target { priv raw: u64 }
+
+@repr(C) @derive(Copy)
+pub struct Report {
+    buttons: u16 = 0
+    lt: u8 = 0
+    rt: u8 = 0
+    lx: i16 = 0
+    ly: i16 = 0
+    rx: i16 = 0
+    ry: i16 = 0
+}
+
+pub shareable extern service Vigem {
+    fn alloc() -> Option<Client> = "vigem_alloc"
+    fn connect(c: Client) -> u32 = "vigem_connect"
+    fn disconnect(c: Client) = "vigem_disconnect"
+    fn free(c: Client) = "vigem_free"
+    fn target_alloc() -> Option<Target> = "vigem_target_x360_alloc"
+    fn target_add(c: Client, t: Target) -> u32 = "vigem_target_add"
+    fn target_remove(c: Client, t: Target) -> u32 = "vigem_target_remove"
+    fn target_free(t: Target) = "vigem_target_free"
+    fn target_update(c: Client, t: Target, move r: Report) -> u32 = "vigem_target_x360_update"
+    fn target_slot(c: Client, t: Target, mut slot: u32) -> u32 = "vigem_target_x360_get_user_index"
+}
+
+priv const OK: u32 = 0x20000000
+priv const BUS_NOT_FOUND: u32 = 0xE0000001
+
+@derive(Copy, Eq, Show)
+pub enum VigemError {
+    BusMissing
+    PlugFailed { code: u32 }
+    SendFailed { code: u32 }
+}
+
+/// An Xbox 360 controller that exists while this value does.
+pub linear struct VirtualPad { priv client: Client, priv target: Target }
+
+pub fn open() -> VirtualPad needs { Vigem } fails { VigemError } {
+    let .Some(client) = Vigem.alloc() else { fail .PlugFailed { code: 0 } }
+    let code = Vigem.connect(client)
+    if code != OK {
+        Vigem.free(client)
+        if code == BUS_NOT_FOUND { fail .BusMissing }
+        fail .PlugFailed { code }
+    }
+    let .Some(target) = Vigem.target_alloc() else {
+        Vigem.disconnect(client)
+        Vigem.free(client)
+        fail .PlugFailed { code: 0 }
+    }
+    let added = Vigem.target_add(client, target)
+    if added != OK {
+        Vigem.target_free(target)
+        Vigem.disconnect(client)
+        Vigem.free(client)
+        fail .PlugFailed { code: added }
+    }
+    VirtualPad { client, target }
+}
+
+pub fn VirtualPad.send(p: VirtualPad, s: pad_core.PadState) needs { Vigem } fails { VigemError } {
+    let x = pad_core.to_xinput(s)
+    let code = Vigem.target_update(p.client, p.target, Report {
+        buttons: x.buttons, lt: x.lt, rt: x.rt, lx: x.lx, ly: x.ly, rx: x.rx, ry: x.ry
+    })
+    if code != OK { fail .SendFailed { code } }
+}
+
+/// The XInput slot that Windows gave this pad, once it has one.
+pub fn VirtualPad.slot(p: VirtualPad) -> Option<u32> needs { Vigem } {
+    let slot: u32 = 0
+    if Vigem.target_slot(p.client, p.target, mut slot) == OK { .Some(slot) } else { .None }
+}
+
+pub fn VirtualPad.close(move p: VirtualPad) needs { Vigem } {
+    let VirtualPad { client, target } = move p
+    let _ = Vigem.target_remove(client, target)
+    Vigem.target_free(target)
+    Vigem.disconnect(client)
+    Vigem.free(client)
+}

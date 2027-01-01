@@ -1,0 +1,26 @@
+namespace pad_io.vigem
+
+priv fn wait_until(ready: || -> bool) -> bool {
+    let end = std.perf.now_ns() + 2000000000
+    while std.perf.now_ns() < end { if ready() { return true } }
+    false
+}
+
+@tag("driver") @timeout(ms: 8000)
+test "a virtual pad is seen by XInput and leaves when closed" {
+    provide { Vigem, pad_io.xinput.XInput } {
+        let pad = open()?
+        let slot: u32 = 99
+        assert wait_until() { if pad.slot() is .Some(n) { slot = n }; slot < 4 }
+        let s = pad_core.PadState { lx: 0.5 }
+        s.set(.A, true)
+        // The driver drops reports sent before Windows finishes adding the pad.
+        let seen = wait_until() {
+            pad.send(s) ?? ()
+            if pad_io.xinput.read(slot, 0) is .Some(r) { r.pressed(.A) && std.f32.abs(r.lx - 0.5) < 0.001 } else { false }
+        }
+        pad.close()
+        assert seen
+        assert wait_until() { pad_io.xinput.read(slot, 0) is .None }
+    }
+}
