@@ -54,3 +54,12 @@ test "a DualSense by Bluetooth is also read before it sends its long report" {
     assert s.rt == 1.0
     assert s.held == Button.Y.bit() | Button.DpadDown.bit() | Button.Rb.bit()
 }
+
+test "the Switch Pro Controller is read as the Python engine does" {
+    provide { std.sys.SystemFs } { assert agree("switch_pro", { d => parse_switch_pro(d, 0) })? == 200 }
+}
+
+test "the short report of a Switch Pro Controller is not taken for the full one" {
+    let short: [u8; 12] = [0x3F, 0, 0, 8, 0, 128, 0, 128, 0, 128, 0, 128]
+    assert parse_switch_pro(short, 0) is .None
+}

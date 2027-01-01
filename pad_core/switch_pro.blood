@@ -1,0 +1,29 @@
+namespace pad_core
+
+priv const SWITCH_BITS: [(u32, Button); 15] = [
+    (0x01, .Y), (0x02, .X), (0x04, .B), (0x08, .A), (0x40, .Rb)
+    (0x100, .Back), (0x200, .Start), (0x400, .Rs), (0x800, .Ls), (0x1000, .Guide)
+    (0x10000, .DpadDown), (0x20000, .DpadUp), (0x40000, .DpadRight), (0x80000, .DpadLeft), (0x400000, .Lb)
+]
+
+priv fn axis12(n: u32) -> f32 { ((n.to_f64() - 2048.0) / 2048.0).to_f32() }
+
+/// Two 12-bit numbers in three bytes, each with its centre at 2048.
+priv fn stick12(d: [u8], at: u64) -> (f32, f32) {
+    let all = d[at].to_u32() | d[at + 1].to_u32() << 8 | d[at + 2].to_u32() << 16
+    (axis12(all & 0xFFF), axis12(all >> 12))
+}
+
+/// Reads the full report of a Switch Pro Controller. ZL and ZR are buttons, so those triggers are either 0 or 1.
+pub fn parse_switch_pro(d: [u8], at_ns: u64) -> Option<PadState> {
+    if d.len() < 12 || d[0] != 0x30 { return .None }
+    let bits = d[3].to_u32() | d[4].to_u32() << 8 | d[5].to_u32() << 16
+    let held: u32 = 0
+    for pair in SWITCH_BITS { if bits & pair.0 != 0 { held |= pair.1.bit() } }
+    let (lx, ly) = stick12(d, 6)
+    let (rx, ry) = stick12(d, 9)
+    .Some(PadState {
+        lx, ly, rx, ry, held, at_ns
+        lt: if bits & 0x800000 != 0 { 1.0 } else { 0.0 }, rt: if bits & 0x80 != 0 { 1.0 } else { 0.0 }
+    })
+}
