@@ -1,0 +1,25 @@
+namespace pad_io.download
+
+priv fn why(url: str, max: u64) -> Option<DownloadError> needs { Download } {
+    try { let _ = get(url, max)?; .None } catch { e => .Some(e) }
+}
+
+test "only https addresses are asked" {
+    provide { Download } {
+        assert why("http://example.com/", 10) == .Some(.BadAddress)
+        assert why("file:///C:/Windows/win.ini", 10) == .Some(.BadAddress)
+        assert why("", 10) == .Some(.BadAddress)
+    }
+}
+
+@tag("net")
+test "a valid host answers and a bad certificate is refused" {
+    provide { Download } {
+        assert get("https://api.github.com/zen", 4096)?.len() > 0
+        assert why("https://api.github.com/zen", 2) == .Some(.TooBig)
+        assert why("https://expired.badssl.com/", 4096) == .Some(.NotTrusted)
+        assert why("https://wrong.host.badssl.com/", 4096) == .Some(.NotTrusted)
+        assert why("https://self-signed.badssl.com/", 4096) == .Some(.NotTrusted)
+        assert why("https://github.com/nefarius/ViGEmBus/releases/tag/none", 4096) == .Some(.Refused { status: 404 })
+    }
+}

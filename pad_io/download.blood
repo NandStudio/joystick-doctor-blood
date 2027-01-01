@@ -1,0 +1,51 @@
+namespace pad_io.download
+
+@repr(transparent) @derive(Copy)
+pub struct Handle { priv raw: u64 }
+
+/// HTTPS through Windows, which checks certificates against its own store.
+pub shareable extern service Download {
+    fn open(url: [u8], mut status: u32) -> Option<Handle> = "jd_get_open"
+    fn status(h: Handle) -> u32 = "jd_get_status"
+    fn read(h: Handle, mut out: [u8]) -> i32 = "jd_get_read"
+    fn close(h: Handle) = "jd_get_close"
+}
+
+@derive(Copy, Eq, Show)
+pub enum DownloadError {
+    /// Not an https address.
+    BadAddress
+    NoNetwork
+    /// The certificate is not valid, or the answer leads out of https.
+    NotTrusted
+    Refused { status: u32 }
+    TooBig
+    TooSlow
+}
+
+/// A whole download may take this long.
+priv const LIMIT_NS: u64 = 300000000000
+priv const PIECE: u64 = 65536
+
+/// Downloads `url`, which must be https, up to `max_bytes`.
+pub fn get(url: str, max_bytes: u64) -> Vec<u8> needs { Download } fails { DownloadError } {
+    let began = std.perf.now_ns()
+    let status: u32 = 0
+    let .Some(h) = Download.open(std.bytes.of_str(url), mut status) else {
+        fail match status { 2 => DownloadError.NoNetwork, 3 => DownloadError.NotTrusted, _ => DownloadError.BadAddress }
+    }
+    defer Download.close(h)
+    let code = Download.status(h)
+    if code != 200 { fail DownloadError.Refused { status: code } }
+    let out: Vec<u8> = []
+    let piece: Vec<u8> = std.Vec.filled(PIECE, 0u8)
+    while true {
+        let n = Download.read(h, mut piece)
+        if n < 0 { fail DownloadError.NoNetwork }
+        if n == 0 { break }
+        if out.len() + n.to_u64() > max_bytes { fail DownloadError.TooBig }
+        if std.perf.now_ns() - began > LIMIT_NS { fail DownloadError.TooSlow }
+        out.push_bytes(piece[0..n.to_u64()])
+    }
+    out
+}
