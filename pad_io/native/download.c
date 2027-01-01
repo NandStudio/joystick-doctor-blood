@@ -17,6 +17,7 @@ void jd_get_close(Download *d) {
 static uint32_t failure(void) {
     switch (GetLastError()) {
     case ERROR_WINHTTP_SECURE_FAILURE:
+    case ERROR_WINHTTP_SECURE_CHANNEL_ERROR:
     case ERROR_WINHTTP_REDIRECT_FAILED: return NOT_TRUSTED;
     case ERROR_WINHTTP_INVALID_URL:
     case ERROR_WINHTTP_UNRECOGNIZED_SCHEME: return BAD_ADDRESS;

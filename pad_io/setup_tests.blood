@@ -1,0 +1,42 @@
+namespace pad_io.setup
+
+priv const SIGNED: str = "C:\\Windows\\explorer.exe"
+
+priv fn signer(path: str) -> Result<str, Unsigned> needs { Setup } { try verify_signature(path) }
+
+@tag("net")
+test "a program of Windows is trusted and the same one with a byte changed is not" {
+    provide { Setup, std.sys.SystemFs, std.sys.SystemEnv } {
+        assert signer(SIGNED) == .Ok("Microsoft Windows")
+        let dir = std.test.TempDir.new()?
+        defer dir.close_quiet()
+        let path = dir.join("changed.exe")?
+        let bytes = std.sys.Fs.read(SIGNED)?
+        std.sys.Fs.write_atomic(path, bytes)?
+        let same = signer(path)
+        bytes[5000] = bytes[5000] ^ 1
+        std.sys.Fs.write_atomic(path, bytes)?
+        let changed = signer(path)
+        assert same == .Ok("Microsoft Windows")
+        assert changed == .Err(.NotTrusted)
+    }
+}
+
+test "a file without a signature is not trusted and cannot change while it is held" {
+    provide { Setup, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.test.TempDir.new()?
+        defer dir.close_quiet()
+        let path = dir.join("plain.txt")?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str("abc"))?
+        let who = signer(path)
+        let missing = signer("$path.none")
+        let .Some(h) = hold(path) else { assert false; return }
+        let sum = h.sha256()
+        let replaced = try { std.sys.Fs.write_atomic(path, std.bytes.of_str("abd"))?; true } catch { std.sys.IoError { .. } => false }
+        h.close()
+        assert who == .Err(.NotTrusted)
+        assert missing == .Err(.Missing)
+        assert sum == .Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        assert !replaced
+    }
+}

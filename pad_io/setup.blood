@@ -1,0 +1,67 @@
+namespace pad_io.setup
+
+@repr(transparent) @derive(Copy)
+pub struct Handle { priv raw: u64 }
+
+/// Programs that are checked and then started as administrator.
+pub shareable extern service Setup {
+    fn open(path: [u8]) -> Option<Handle> = "jd_held_open"
+    fn signer(h: Handle, mut out: [u8]) -> std.ffi.CSize = "jd_held_signer"
+    fn read(h: Handle, mut out: [u8]) -> i32 = "jd_held_read"
+    fn start(h: Handle, args: [u8], wait: u32, mut code: u32) -> u32 = "jd_held_start"
+    fn close(h: Handle) = "jd_held_close"
+}
+
+/// Nobody can change this program while it is held, so what was checked is what starts.
+pub linear struct Held { priv raw: Handle }
+
+@derive(Copy, Eq, Show) pub enum Unsigned { Missing, NotTrusted }
+
+pub fn hold(path: str) -> Option<Held> needs { Setup } {
+    if Setup.open(std.bytes.of_str(path)) is .Some(raw) { .Some(Held { raw }) } else { .None }
+}
+
+pub fn Held.close(move h: Held) needs { Setup } { let Held { raw } = h; Setup.close(raw) }
+
+/// The name in the certificate that signed it, when Windows trusts it.
+pub fn Held.signer(h: Held) -> Option<str> needs { Setup } {
+    let out: [u8; 1024] = [0; 1024]
+    let n = Setup.signer(h.raw, mut out).to_u64()
+    if n == 0 { .None } else { .Some(std.text.from_utf8_lossy(out[0..n])) }
+}
+
+/// The SHA-256 of the program, in hexadecimal. Nothing when it cannot be read.
+pub fn Held.sha256(h: Held) -> Option<str> needs { Setup } {
+    let sum = std.crypto.Sha256.new()
+    let piece: Vec<u8> = std.Vec.filled(65536, 0u8)
+    while true {
+        let n = Setup.read(h.raw, mut piece)
+        if n < 0 { return .None }
+        if n == 0 { break }
+        sum.update(piece[0..n.to_u64()])
+    }
+    .Some(std.enc.hex_str(sum.finish()))
+}
+
+@derive(Copy, Eq, Show)
+pub enum Started {
+    /// With the code the program ended with, when it was waited for.
+    Yes { code: u32 }
+    /// The user said no to Windows.
+    Cancelled
+    Failed
+}
+
+/// Starts it as administrator. Windows asks the user first.
+pub fn Held.start(h: Held, args: str, wait: bool) -> Started needs { Setup } {
+    let code: u32 = 0
+    match Setup.start(h.raw, std.bytes.of_str(args), if wait { 1 } else { 0 }, mut code) { 0 => .Yes { code }, 1 => .Cancelled, _ => .Failed }
+}
+
+/// Who signed a program that Windows trusts.
+pub fn verify_signature(path: str) -> str needs { Setup } fails { Unsigned } {
+    let .Some(h) = hold(path) else { fail Unsigned.Missing }
+    let who = h.signer()
+    h.close()
+    if who is .Some(name) { name.clone() } else { fail Unsigned.NotTrusted }
+}
