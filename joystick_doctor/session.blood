@@ -91,8 +91,8 @@ priv fn Reader.step(
     if r.slot == ANY_SLOT { return .None }
     let now = std.perf.now_ns()
     let .Some(got) = pad_io.xinput.poll(r.slot, now) else {
-        latest.with { mut v => v = Snapshot { packets: v.packets, lost: true } }
         measuring.with { mut v => v.cancel() }
+        latest.with { mut v => v = Snapshot { packets: v.packets, lost: true } }
         r = Reader { idle: 1 }
         return .None
     }
