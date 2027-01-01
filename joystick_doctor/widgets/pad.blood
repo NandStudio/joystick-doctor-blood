@@ -18,6 +18,43 @@ priv fn round_keys() -> Vec<(pad_core.Button, ui.canvas.Pt, f32, str)> {
     ]
 }
 
+/// Nintendo prints A and B, and X and Y, the other way round, so each letter lights up where that controller has it.
+priv fn placed(f: pad_core.Family, s: pad_core.PadState) -> pad_core.PadState {
+    if f != .SwitchPro { return s }
+    let out = s
+    out.held = s.held & ~(pad_core.Button.A.bit() | pad_core.Button.B.bit() | pad_core.Button.X.bit() | pad_core.Button.Y.bit())
+    for pair in SWAPPED { if s.pressed(pair.0) { out.held |= pair.1.bit() } }
+    out
+}
+
+priv const SWAPPED: [(pad_core.Button, pad_core.Button); 4] = [(.A, .B), (.B, .A), (.X, .Y), (.Y, .X)]
+
+/// The letter at the place where an Xbox controller has `b`. Nothing when the button has a shape.
+priv fn letter(f: pad_core.Family, b: pad_core.Button, name: str) -> str {
+    match f {
+        .Xbox => name.clone()
+        .DualShock4 | .DualSense => ""
+        .SwitchPro => {
+            for pair in SWAPPED { if pair.0 == b { return pair.1.name() } }
+            ""
+        }
+    }
+}
+
+/// The cross, circle, square or triangle of a PlayStation button.
+priv fn paint_shape(mut c: ui.canvas.Ctx, b: pad_core.Button, at: ui.canvas.Pt, k: f32, ink: ui.Color) {
+    let r = 8.0 * k
+    let st = ui.canvas.StrokeStyle { width: 2.5 * k, ink, caps: ui.CAP_ROUND }
+    let rows: Vec<[f32; 4]> = match b {
+        .A => [[-1.0, -1.0, 1.0, 1.0], [-1.0, 1.0, 1.0, -1.0]]
+        .X => [[-1.0, -1.0, 1.0, -1.0], [1.0, -1.0, 1.0, 1.0], [1.0, 1.0, -1.0, 1.0], [-1.0, 1.0, -1.0, -1.0]]
+        .Y => [[0.0, -1.2, 1.1, 0.8], [1.1, 0.8, -1.1, 0.8], [-1.1, 0.8, 0.0, -1.2]]
+        _ => []
+    }
+    for l in rows { c.line(ui.canvas.Pt.new(at.x + l[0] * r, at.y + l[1] * r), ui.canvas.Pt.new(at.x + l[2] * r, at.y + l[3] * r), st) }
+    if b == .B { circle(mut c, at, r * 1.1, 2.5 * k, ink) }
+}
+
 /// How far an input is pressed, from 0 to 1.
 pub fn level(s: pad_core.PadState, b: pad_core.Button) -> f32 {
     match b {
@@ -63,7 +100,8 @@ priv fn paint_arm(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, dx: f3
 }
 
 /// Draws the controller at `k` times its original size.
-pub fn paint_pad(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, s: pad_core.PadState, k: f32) {
+pub fn paint_pad(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, f: pad_core.Family, real: pad_core.PadState, k: f32) {
+    let s = placed(f, real)
     let rest = p.line
     let ink = p.ink
     outline(mut c, BODY, k, 3.0, rest)
@@ -86,22 +124,27 @@ pub fn paint_pad(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, s: pad_
         let at = scaled(key.1.x, key.1.y, k)
         circle(mut c, at, key.2 * k, 2.5 * k, rest)
         if s.pressed(key.0) { disc(mut c, at, (key.2 + 1.0) * k, ink) }
+        if !key.3.is_empty() && (f == .DualShock4 || f == .DualSense) {
+            paint_shape(mut c, key.0, at, k, if s.pressed(key.0) { p.paper } else { p.muted })
+        }
     }
 }
 
 /// The controller as it is right now, as large as `w` by `h` allows.
-pub fn pad<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, s: pad_core.PadState, w: f32, h: f32) {
+pub fn pad<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, f: pad_core.Family, real: pad_core.PadState, w: f32, h: f32) {
     let size = pad_size(w, h)
+    let s = placed(f, real)
     let k = size.w / ART_W
     v.stack(key, ui.Box { w: .Fixed { pt: size.w }, h: .Fixed { pt: size.h } }) { mut v =>
-        v.canvas("art", size) { mut c, _ => paint_pad(mut c, p, s, k) }
+        v.canvas("art", size) { mut c, _ => paint_pad(mut c, p, f, real, k) }
         for b in round_keys() {
-            if b.3.is_empty() { continue }
+            let name = if b.3.is_empty() { "" } else { letter(f, b.0, b.3) }
+            if name.is_empty() { continue }
             let text = 18.0 * k
             let at = ui.Insets { left: (b.1.x - b.2) * k, top: b.1.y * k - text * 0.61, right: 0.0, bottom: 0.0, specified: true }
             let color = if s.pressed(b.0) { p.paper } else { p.muted }
             v.col(b.3, ui.Box { w: .Fixed { pt: (b.1.x + b.2) * k }, align: .Center, pad: at }) { mut v =>
-                v.text("t", b.3, v.style(ui.Style { color: .Some(color), font: ui.Font { size_pt: text, face: joystick_doctor.theme.STRONG_FACE } }))
+                v.text("t", name, v.style(ui.Style { color: .Some(color), font: ui.Font { size_pt: text, face: joystick_doctor.theme.STRONG_FACE } }))
             }
         }
     }

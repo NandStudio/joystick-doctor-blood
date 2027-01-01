@@ -19,7 +19,7 @@ pub fn CalibrationView.take(mut c: CalibrationView, g: pad_core.Guide) {
     c.reading = g.measure()
 }
 
-priv fn step_text(l: joystick_doctor.text.Lang, s: pad_core.GuideStep) -> (str, str) {
+priv fn step_text(l: joystick_doctor.text.Lang, f: pad_core.Family, s: pad_core.GuideStep) -> (str, str) {
     let (title, body) = match s {
         .Rest => (joystick_doctor.text.Key.RestTitle, joystick_doctor.text.Key.RestBody)
         .Left => (joystick_doctor.text.Key.LeftTitle, joystick_doctor.text.Key.CircleBody)
@@ -27,7 +27,7 @@ priv fn step_text(l: joystick_doctor.text.Lang, s: pad_core.GuideStep) -> (str, 
         .Triggers => (joystick_doctor.text.Key.TriggersTitle, joystick_doctor.text.Key.TriggersBody)
         .Buttons => (joystick_doctor.text.Key.ButtonsTitle, joystick_doctor.text.Key.ButtonsBody)
     }
-    (joystick_doctor.text.tr(l, title), joystick_doctor.text.tr(l, body))
+    (joystick_doctor.text.tr(l, title), if s == .Triggers { joystick_doctor.text.triggers(l, f, body) } else { joystick_doctor.text.tr(l, body) })
 }
 
 priv fn step_number(s: pad_core.GuideStep) -> u32 {
@@ -50,26 +50,26 @@ priv fn limit_row<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, ke
     }
 }
 
-priv fn summary<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, cal: pad_core.Calibration) {
+priv fn summary<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, f: pad_core.Family, cal: pad_core.Calibration) {
     v.col("limits", ui.Box { style: v.style(p.card()), gap: 18.0 }) { mut v =>
         limit_row(mut v, p, "ls", joystick_doctor.text.tr(l, .LeftStick), limits(l, cal.left.inner, cal.left.outer), center(l, cal.left))
         limit_row(mut v, p, "rs", joystick_doctor.text.tr(l, .RightStick), limits(l, cal.right.inner, cal.right.outer), center(l, cal.right))
-        limit_row(mut v, p, "lt", "LT", limits(l, cal.lt.inner, cal.lt.outer), "")
-        limit_row(mut v, p, "rt", "RT", limits(l, cal.rt.inner, cal.rt.outer), "")
+        limit_row(mut v, p, "lt", joystick_doctor.text.button(l, f, .Lt), limits(l, cal.lt.inner, cal.lt.outer), "")
+        limit_row(mut v, p, "rt", joystick_doctor.text.button(l, f, .Rt), limits(l, cal.rt.inner, cal.rt.outer), "")
     }
 }
 
 priv fn step_card<Msg>(
-    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, c: CalibrationView
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, f: pad_core.Family, c: CalibrationView
     send: CalibrationMsg -> Msg
 ) {
-    let (_, body) = step_text(l, c.step)
+    let (_, body) = step_text(l, f, c.step)
     v.col("step", ui.Box { style: v.style(p.card()), gap: 14.0 }) { mut v =>
         v.text("body", body, v.style(p.body()))
-        let reading = joystick_doctor.text.reading(l, c.reading)
+        let reading = joystick_doctor.text.reading(l, f, c.reading)
         if !reading.is_empty() { v.text("reading", reading, v.style(p.strong())) }
         if c.problem is .Some(problem) {
-            v.text("problem", joystick_doctor.text.problem(l, problem), v.style(p.strong()))
+            v.text("problem", joystick_doctor.text.problem(l, f, problem), v.style(p.strong()))
             v.describe_live_polite()
         }
     }
@@ -85,7 +85,7 @@ pub fn calibration<Msg>(
 ) {
     let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
     let (title, detail) = if c.active {
-        let (name, _) = step_text(l, c.step)
+        let (name, _) = step_text(l, now.family, c.step)
         (name, joystick_doctor.text.tr_value(l, .StepOf, "${step_number(c.step)}"))
     } else {
         (
@@ -110,10 +110,10 @@ pub fn calibration<Msg>(
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
             v.col("pad", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 let room_w = area.w - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
-                joystick_doctor.widgets.pad(mut v, p, "live", now.state, room_w, area.h - 2.0 * PAGE_PAD - HEADER_HEIGHT)
+                joystick_doctor.widgets.pad(mut v, p, "live", now.family, now.state, room_w, area.h - 2.0 * PAGE_PAD - HEADER_HEIGHT)
             }
             v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill, gap: 14.0 }) { mut v =>
-                if c.active { step_card(mut v, p, l, c, send) } else { summary(mut v, p, l, cal) }
+                if c.active { step_card(mut v, p, l, now.family, c, send) } else { summary(mut v, p, l, now.family, cal) }
             }
         }
     }

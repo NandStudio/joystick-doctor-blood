@@ -1,0 +1,57 @@
+namespace joystick_doctor.text
+
+/// A name that is a word in both languages, or nothing when it is only a mark on the button.
+priv fn word(f: pad_core.Family, b: pad_core.Button) -> Option<(str, str)> {
+    match f {
+        .Xbox => .None
+        .DualShock4 | .DualSense => match b {
+            .A => .Some(("Cross", "Equis")), .B => .Some(("Circle", "Círculo"))
+            .X => .Some(("Square", "Cuadrado")), .Y => .Some(("Triangle", "Triángulo"))
+            _ => .None
+        }
+        .SwitchPro => match b { .Back => .Some(("Minus", "Menos")), .Start => .Some(("Plus", "Más")), _ => .None }
+    }
+}
+
+priv fn printed(f: pad_core.Family, b: pad_core.Button) -> str {
+    match f {
+        .Xbox => b.name()
+        .DualShock4 | .DualSense => match b {
+            .Lb => "L1", .Rb => "R1", .Lt => "L2", .Rt => "R2", .Ls => "L3", .Rs => "R3", .Guide => "PS", .Start => "Options"
+            .Back => if f == .DualSense { "Create" } else { "Share" }
+            _ => b.name()
+        }
+        .SwitchPro => match b { .Lb => "L", .Rb => "R", .Lt => "ZL", .Rt => "ZR", .Guide => "Home", _ => b.name() }
+    }
+}
+
+/// The name of a button as its controller has it.
+pub fn button(l: Lang, f: pad_core.Family, b: pad_core.Button) -> str {
+    match b {
+        .DpadUp => return tr(l, .Up), .DpadDown => return tr(l, .Down), .DpadLeft => return tr(l, .Left), .DpadRight => return tr(l, .Right)
+        _ => { }
+    }
+    let .Some(names) = word(f, b) else { return printed(f, b) }
+    if l == .Es { names.1 } else { names.0 }
+}
+
+/// The buttons set in `bits`, with `between` separating them.
+pub fn buttons(l: Lang, f: pad_core.Family, bits: u32, between: str) -> str {
+    let out = ""
+    for b in pad_core.BUTTONS {
+        if bits & b.bit() == 0 { continue }
+        if !out.is_empty() { out.push(between) }
+        out.push(button(l, f, b))
+    }
+    out
+}
+
+/// The short name of a stick or trigger.
+pub fn part(f: pad_core.Family, p: pad_core.Part) -> str {
+    match p { .LeftTrigger => printed(f, .Lt), .RightTrigger => printed(f, .Rt), _ => p.short() }
+}
+
+/// A text about both triggers, with their names.
+pub fn triggers(l: Lang, f: pad_core.Family, k: Key) -> str {
+    tr_value(l, k, printed(f, .Rt)).replace("{name}", printed(f, .Lt))
+}

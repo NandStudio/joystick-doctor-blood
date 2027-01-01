@@ -73,7 +73,7 @@ priv fn both(k: Key) -> (str, str) {
         .TwelveSeconds => ("The diagnosis takes 12 seconds.", "El diagnóstico dura 12 segundos.")
         .KeepStill => ("Keep the pad still", "Mantén el mando quieto")
         .FullCircles => ("Move both sticks in full circles", "Mueve ambos sticks en círculos completos")
-        .FullTriggers => ("Press LT and RT all the way", "Aprieta LT y RT a fondo")
+        .FullTriggers => ("Press {name} and {value} all the way", "Aprieta {name} y {value} a fondo")
         .SecondsLeft => ("{value} s left", "Quedan {value} s")
         .RunDiagnosis => ("Run diagnosis", "Ejecutar diagnóstico")
         .RunAgain => ("Run it again", "Repetir diagnóstico")
@@ -123,7 +123,7 @@ priv fn both(k: Key) -> (str, str) {
         .RightTitle => ("Circle the right stick", "Gira el stick derecho")
         .CircleBody => ("Two slow laps, touching the edge all the way round.", "Dos vueltas lentas, tocando siempre el borde.")
         .TriggersTitle => ("Press the triggers", "Aprieta los gatillos")
-        .TriggersBody => ("LT and RT, all the way to the stop.", "LT y RT, a fondo hasta el tope.")
+        .TriggersBody => ("{name} and {value}, all the way to the stop.", "{name} y {value}, a fondo hasta el tope.")
         .ButtonsTitle => ("Press every button", "Pulsa todos los botones")
         .ButtonsBody => ("One by one, including the D-pad and the sticks. Any button that does not answer stays on the list.", "Uno por uno, con la cruceta y los sticks. El que no responda queda en la lista.")
         .RestReading => ("Center {name}. Drift {value}.", "Centro {name}. Deriva {value}.")
@@ -134,7 +134,7 @@ priv fn both(k: Key) -> (str, str) {
         .LeftShort => ("The left stick did not go all the way round the edge.", "El stick izquierdo no recorrió todo el borde.")
         .RightShort => ("The right stick did not go all the way round the edge.", "El stick derecho no recorrió todo el borde.")
         .TriggerShort => ("{value} did not reach the stop.", "{value} no llegó al tope.")
-        .BothShort => ("LT and RT did not reach the stop.", "LT y RT no llegaron al tope.")
+        .BothShort => ("{name} and {value} did not reach the stop.", "{name} y {value} no llegaron al tope.")
         .Limits => ("From {value} to {name}", "De {value} a {name}")
         .Center => ("Center {value}", "Centro {value}")
         .System => ("System", "Sistema")
@@ -231,54 +231,36 @@ pub fn pad_name(l: Lang, f: pad_core.Family, slot: u32) -> str {
     }
 }
 
-pub fn instruction(l: Lang, phase: pad_core.Phase) -> str {
-    tr(l, match phase { .Rest => .KeepStill, .Range => .FullCircles, .Triggers => .FullTriggers })
+pub fn instruction(l: Lang, f: pad_core.Family, phase: pad_core.Phase) -> str {
+    match phase { .Rest => tr(l, .KeepStill), .Range => tr(l, .FullCircles), .Triggers => triggers(l, f, .FullTriggers) }
 }
 
-pub fn advice(l: Lang, a: pad_core.Advice) -> str {
+pub fn advice(l: Lang, f: pad_core.Family, a: pad_core.Advice) -> str {
     let (key, name, value) = match a {
         .RestAgain => (Key.RestAgain, "", "")
         .NoChange => (Key.NoChange, "", "")
-        .Deadzone { part, percent } => (Key.Deadzone, part.short(), "$percent")
-        .Recenter { part, offset } => (Key.Recenter, part.short(), pad_core.fixed(offset, 3))
-        .ShortRange { part, peak } => (Key.ShortRange, part.short(), pad_core.plain2(peak))
-        .ShortTrigger { part, peak } => (Key.ShortTrigger, part.short(), pad_core.plain2(peak))
+        .Deadzone { part, percent } => (Key.Deadzone, joystick_doctor.text.part(f, part), "$percent")
+        .Recenter { part, offset } => (Key.Recenter, joystick_doctor.text.part(f, part), pad_core.fixed(offset, 3))
+        .ShortRange { part, peak } => (Key.ShortRange, joystick_doctor.text.part(f, part), pad_core.plain2(peak))
+        .ShortTrigger { part, peak } => (Key.ShortTrigger, joystick_doctor.text.part(f, part), pad_core.plain2(peak))
     }
     tr_value(l, key, value).replace("{name}", name)
 }
 
 /// What a calibration step measured, or nothing while it is not done.
-pub fn reading(l: Lang, r: pad_core.GuideReading) -> str {
+pub fn reading(l: Lang, f: pad_core.Family, r: pad_core.GuideReading) -> str {
     match r {
         .Nothing => ""
         .Rest { x, y, drift } => tr_value(l, .RestReading, pad_core.fixed(drift, 3)).replace("{name}", "${pad_core.signed2(x)}, ${pad_core.signed2(y)}")
         .Circle { peak } => tr_value(l, .CircleReading, pad_core.plain2(peak))
-        .Triggers { lt, rt } => "LT ${pad_core.plain2(lt)}, RT ${pad_core.plain2(rt)}"
-        .Buttons { missing } => if missing == 0 { tr(l, .AllAnswered) } else { tr_value(l, .Missing, buttons(l, missing, ", ")) }
+        .Triggers { lt, rt } => "${button(l, f, .Lt)} ${pad_core.plain2(lt)}, ${button(l, f, .Rt)} ${pad_core.plain2(rt)}"
+        .Buttons { missing } => if missing == 0 { tr(l, .AllAnswered) } else { tr_value(l, .Missing, buttons(l, f, missing, ", ")) }
     }
 }
 
-pub fn problem(l: Lang, p: pad_core.GuideProblem) -> str {
+pub fn problem(l: Lang, f: pad_core.Family, p: pad_core.GuideProblem) -> str {
     match p {
         .Moving => tr(l, .StillMoving), .LeftShort => tr(l, .LeftShort), .RightShort => tr(l, .RightShort)
-        .LtShort => tr_value(l, .TriggerShort, "LT"), .RtShort => tr_value(l, .TriggerShort, "RT"), .BothShort => tr(l, .BothShort)
+        .LtShort => tr_value(l, .TriggerShort, button(l, f, .Lt)), .RtShort => tr_value(l, .TriggerShort, button(l, f, .Rt)), .BothShort => triggers(l, f, .BothShort)
     }
-}
-
-pub fn button(l: Lang, b: pad_core.Button) -> str {
-    match b {
-        .DpadUp => tr(l, .Up), .DpadDown => tr(l, .Down), .DpadLeft => tr(l, .Left), .DpadRight => tr(l, .Right)
-        _ => b.name()
-    }
-}
-
-/// The buttons set in `bits`, with `between` separating them.
-pub fn buttons(l: Lang, bits: u32, between: str) -> str {
-    let out = ""
-    for b in pad_core.BUTTONS {
-        if bits & b.bit() == 0 { continue }
-        if !out.is_empty() { out.push(between) }
-        out.push(button(l, b))
-    }
-    out
 }

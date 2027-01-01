@@ -542,3 +542,12 @@ test "with several controllers the sidebar offers each one and asks for the chos
         assert wanted == "xinput:2"
     }
 }
+
+test "a rule shows the buttons of the controller and the ones the game receives" {
+    let a = App { at: .Remap, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    a.diagnosis.now.family = .DualSense
+    a.remap.rules.push(pad_core.RemapRule { sources: pad_core.Button.A.bit() | pad_core.Button.Lb.bit(), dest: .B, toggle_hold: .Some(.Back) })
+    let text = sees(a)
+    assert text.contains("Cross + L1 sends B")
+    assert text.contains("Switched on and off with Create")
+}

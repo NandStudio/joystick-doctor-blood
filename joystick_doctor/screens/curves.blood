@@ -15,11 +15,11 @@ priv const OUTER_RANGE: joystick_doctor.widgets.Range = joystick_doctor.widgets.
 priv const CURVE_RANGE: joystick_doctor.widgets.Range = joystick_doctor.widgets.Range { min: 0.2, max: 4.0 }
 priv const PLOT_PAD: f32 = 10.0
 
-priv fn part_name(l: joystick_doctor.text.Lang, part: pad_core.Part) -> str {
+priv fn part_name(l: joystick_doctor.text.Lang, f: pad_core.Family, part: pad_core.Part) -> str {
     match part {
         .LeftStick => joystick_doctor.text.tr(l, .LeftStick)
         .RightStick => joystick_doctor.text.tr(l, .RightStick)
-        _ => part.short()
+        _ => joystick_doctor.text.part(f, part)
     }
 }
 
@@ -134,7 +134,7 @@ pub fn curves<Msg>(
         }
         v.row("picker", ui.Box { h: .Fixed { pt: PICKER_HEIGHT }, gap: 8.0 }) { mut v =>
             for part in PARTS {
-                joystick_doctor.widgets.choice(mut v, p, part.short(), part_name(l, part), part == c.part, send(.Pick { part }))
+                joystick_doctor.widgets.choice(mut v, p, part.short(), part_name(l, now.family, part), part == c.part, send(.Pick { part }))
             }
         }
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>

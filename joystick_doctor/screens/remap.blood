@@ -82,16 +82,16 @@ priv fn Remap.save(mut r: Remap) -> bool {
 
 priv fn rule_line<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, rule: pad_core.RemapRule, index: u64
-    now: pad_core.PadState, send: RemapMsg -> Msg
+    now: joystick_doctor.session.Snapshot, send: RemapMsg -> Msg
 ) {
-    let pressed = pad_core.held_bits(now) & rule.sources == rule.sources
+    let pressed = pad_core.held_bits(now.state) & rule.sources == rule.sources
     let style = p.card()
     if pressed { style.bg = .Some(p.hover) }
     v.row("rule$index", ui.Box { style: v.style(style), gap: 12.0, align: .Center }) { mut v =>
         v.col("words", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
-            let pair = joystick_doctor.text.tr_value(l, .RuleLine, joystick_doctor.text.buttons(l, rule.sources, " + "))
-            v.text("pair", pair.replace("{name}", joystick_doctor.text.button(l, rule.dest)), v.style(p.strong()))
-            let note = if rule.toggle_hold is .Some(h) { joystick_doctor.text.tr_value(l, .RuleHold, joystick_doctor.text.button(l, h)) } else { "" }
+            let pair = joystick_doctor.text.tr_value(l, .RuleLine, joystick_doctor.text.buttons(l, now.family, rule.sources, " + "))
+            v.text("pair", pair.replace("{name}", joystick_doctor.text.button(l, .Xbox, rule.dest)), v.style(p.strong()))
+            let note = if rule.toggle_hold is .Some(h) { joystick_doctor.text.tr_value(l, .RuleHold, joystick_doctor.text.button(l, now.family, h)) } else { "" }
             if pressed { note = joystick_doctor.text.tr(l, .PressedNow) }
             if !note.is_empty() { v.text("note", note, v.style(p.quiet())) }
         }
@@ -106,10 +106,11 @@ priv const REST: [pad_core.Button; 7] = [.DpadUp, .DpadDown, .DpadLeft, .DpadRig
 @derive(Copy, Eq) priv enum Field { Sources, Dest, Hold }
 
 priv fn chip<Msg>(
-    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, field: Field, b: pad_core.Button
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, from: pad_core.Family, field: Field, b: pad_core.Button
     d: Draft, send: RemapMsg -> Msg
 ) {
-    let label = joystick_doctor.text.button(l, b)
+    // The game always receives an Xbox controller.
+    let label = joystick_doctor.text.button(l, if field == .Dest { .Xbox } else { from }, b)
     match field {
         .Sources => joystick_doctor.widgets.mark(mut v, p, b.name(), label, d.sources & b.bit() != 0, send(.Source { button: b }))
         .Dest => joystick_doctor.widgets.choice(mut v, p, b.name(), label, d.dest == .Some(b), send(.Dest { button: b }))
@@ -118,13 +119,13 @@ priv fn chip<Msg>(
 }
 
 priv fn field<Msg>(
-    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, key: str, title: str, f: Field
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, from: pad_core.Family, key: str, title: str, f: Field
     d: Draft, send: RemapMsg -> Msg
 ) {
     v.col(key, ui.Box { gap: 8.0 }) { mut v =>
         v.text("title", title, v.style(p.strong()))
-        v.row("face", ui.Box { gap: 6.0 }) { mut v => for b in FACE { chip(mut v, p, l, f, b, d, send) } }
-        v.row("rest", ui.Box { gap: 6.0 }) { mut v => for b in REST { chip(mut v, p, l, f, b, d, send) } }
+        v.row("face", ui.Box { gap: 6.0 }) { mut v => for b in FACE { chip(mut v, p, l, from, f, b, d, send) } }
+        v.row("rest", ui.Box { gap: 6.0 }) { mut v => for b in REST { chip(mut v, p, l, from, f, b, d, send) } }
         if f == .Hold {
             v.row("always", ui.Box {}) { mut v =>
                 joystick_doctor.widgets.choice(mut v, p, "none", joystick_doctor.text.tr(l, .AlwaysOn), d.hold is .None, send(.Hold { button: .None }))
@@ -163,13 +164,13 @@ pub fn remap<Msg>(
         }
         v.scroll("body", ui.Box { h: .Fill, gap: if editing { 26.0 } else { 10.0 } }) { mut v =>
             if r.draft is .Some(d) {
-                field(mut v, p, l, "sources", joystick_doctor.text.tr(l, .RuleSources), .Sources, d, send)
-                field(mut v, p, l, "dest", joystick_doctor.text.tr(l, .RuleDest), .Dest, d, send)
-                field(mut v, p, l, "hold", joystick_doctor.text.tr(l, .RuleSwitch), .Hold, d, send)
+                field(mut v, p, l, now.family, "sources", joystick_doctor.text.tr(l, .RuleSources), .Sources, d, send)
+                field(mut v, p, l, now.family, "dest", joystick_doctor.text.tr(l, .RuleDest), .Dest, d, send)
+                field(mut v, p, l, now.family, "hold", joystick_doctor.text.tr(l, .RuleSwitch), .Hold, d, send)
             } else if r.rules.len() == 0 {
                 v.text("empty", joystick_doctor.text.tr(l, .NoRules), v.style(p.body()))
             } else {
-                for i in 0..r.rules.len() { rule_line(mut v, p, l, r.rules[i], i, now.state, send) }
+                for i in 0..r.rules.len() { rule_line(mut v, p, l, r.rules[i], i, now, send) }
                 if r.asking {
                     v.text("sure", joystick_doctor.text.tr(l, .RemoveAllAsk), v.style(p.body()))
                     v.describe_live_polite()

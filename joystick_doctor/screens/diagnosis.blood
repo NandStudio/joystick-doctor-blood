@@ -30,7 +30,7 @@ priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: jo
         .Lost => (joystick_doctor.text.tr(l, .Lost), joystick_doctor.text.tr(l, .PlugBack))
         .Live => (joystick_doctor.text.pad_name(l, d.now.family, d.now.slot), joystick_doctor.text.tr(l, .TwelveSeconds))
         .Reading => (
-            if d.phase is .Some(phase) { joystick_doctor.text.instruction(l, phase) } else { "" },
+            if d.phase is .Some(phase) { joystick_doctor.text.instruction(l, d.now.family, phase) } else { "" },
             joystick_doctor.text.tr_value(l, .SecondsLeft, pad_core.fixed((d.remaining_ns / 100000000).to_f32() / 10.0, 1))
         )
     }
@@ -50,12 +50,12 @@ priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: jo
     }
 }
 
-priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, r: pad_core.Diagnosis) {
+priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, f: pad_core.Family, r: pad_core.Diagnosis) {
     v.col("result", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
         v.text("label", joystick_doctor.text.tr(l, .Score), v.style(p.small()))
         v.text("score", "${r.score}", v.style(p.big()))
         for i in 0..r.advice.len() {
-            v.text("advice$i", joystick_doctor.text.advice(l, r.advice[i]), v.style(p.body()))
+            v.text("advice$i", joystick_doctor.text.advice(l, f, r.advice[i]), v.style(p.body()))
         }
     }
 }
@@ -72,10 +72,10 @@ pub fn diagnosis<Msg>(
         header(mut v, p, l, d, send)
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
             v.col("pad", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                joystick_doctor.widgets.pad(mut v, p, "live", shown, room_w, room_h)
+                joystick_doctor.widgets.pad(mut v, p, "live", d.now.family, shown, room_w, room_h)
             }
             v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill, gap: 14.0 }) { mut v =>
-                if d.result is .Some(r) { result_card(mut v, p, l, r) }
+                if d.result is .Some(r) { result_card(mut v, p, l, d.now.family, r) }
                 v.row("view", ui.Box { gap: 8.0 }) { mut v =>
                     joystick_doctor.widgets.choice(
                         mut v, p, "raw", joystick_doctor.text.tr(l, .Raw), !d.calibrated, send(.Show { calibrated: false })
@@ -85,7 +85,7 @@ pub fn diagnosis<Msg>(
                     )
                 }
                 joystick_doctor.widgets.sticks(mut v, p, l, "sticks", shown)
-                joystick_doctor.widgets.triggers(mut v, p, l, "triggers", shown)
+                joystick_doctor.widgets.triggers(mut v, p, l, "triggers", d.now.family, shown)
             }
         }
     }

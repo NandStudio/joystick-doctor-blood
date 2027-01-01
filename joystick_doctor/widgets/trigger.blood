@@ -23,10 +23,10 @@ priv fn trigger<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, name
     }
 }
 
-pub fn triggers<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, key: str, s: pad_core.PadState) {
+pub fn triggers<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, key: str, f: pad_core.Family, s: pad_core.PadState) {
     v.col(key, ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
         v.text("name", joystick_doctor.text.tr(l, .Triggers), v.style(p.small()))
-        trigger(mut v, p, "LT", s.lt)
-        trigger(mut v, p, "RT", s.rt)
+        trigger(mut v, p, joystick_doctor.text.button(l, f, .Lt), s.lt)
+        trigger(mut v, p, joystick_doctor.text.button(l, f, .Rt), s.rt)
     }
 }

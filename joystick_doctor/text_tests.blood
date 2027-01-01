@@ -15,7 +15,26 @@ test "every text exists in both languages and keeps its placeholders" {
 
 test "advice names the part and its number" {
     let a = pad_core.Advice.Deadzone { part: .RightStick, percent: 14 }
-    assert advice(.En, a) == "Set RS deadzone to 14%"
-    assert advice(.Es, a) == "Pon la zona muerta de RS en 14%"
-    assert advice(.Es, .ShortTrigger { part: .LeftTrigger, peak: 0.7 }) == "LT no llega al 100% (0.70)"
+    assert advice(.En, .Xbox, a) == "Set RS deadzone to 14%"
+    assert advice(.Es, .Xbox, a) == "Pon la zona muerta de RS en 14%"
+    assert advice(.Es, .Xbox, .ShortTrigger { part: .LeftTrigger, peak: 0.7 }) == "LT no llega al 100% (0.70)"
+}
+
+test "buttons have the name printed on their controller" {
+    assert button(.En, .Xbox, .A) == "A"
+    assert button(.En, .DualShock4, .A) == "Cross"
+    assert button(.Es, .DualSense, .Y) == "Triángulo"
+    assert button(.En, .DualShock4, .Back) == "Share"
+    assert button(.En, .DualSense, .Back) == "Create"
+    assert button(.En, .SwitchPro, .Lt) == "ZL"
+    assert button(.Es, .SwitchPro, .Start) == "Más"
+    assert button(.Es, .SwitchPro, .DpadUp) == "Arriba"
+    assert buttons(.En, .DualShock4, pad_core.Button.B.bit() | pad_core.Button.Lb.bit(), " + ") == "Circle + L1"
+}
+
+test "the guide and the advice name the triggers of the controller" {
+    assert instruction(.En, .DualSense, .Triggers) == "Press L2 and R2 all the way"
+    assert instruction(.Es, .Xbox, .Triggers) == "Aprieta LT y RT a fondo"
+    assert problem(.En, .SwitchPro, .BothShort) == "ZL and ZR did not reach the stop."
+    assert advice(.Es, .DualShock4, .ShortTrigger { part: .LeftTrigger, peak: 0.7 }) == "L2 no llega al 100% (0.70)"
 }
