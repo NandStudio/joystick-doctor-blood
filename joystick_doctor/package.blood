@@ -6,6 +6,8 @@ Package {
         icon: "assets/icon.ico", product: "Joystick Doctor"
         description: "Diagnoses, calibrates and remaps game controllers", copyright: "GPL-3.0"
     }
+    // Without this every start opens a console behind the window.
+    ffi: Ffi { windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] } }
     caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
     deps: [
         Dep { name: "pad_core" }

@@ -2,6 +2,10 @@
 
 These are part of the program. The drivers ViGEmBus and HidHide are not included: the app only opens their official pages.
 
+## Microsoft Visual C++ runtime
+
+`vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll` are files of Microsoft that Visual Studio 2022 lets programs distribute. They are not under the license of this app.
+
 ## Blood standard library and `ui` package
 
 <https://github.com/anomalyco/blood>
