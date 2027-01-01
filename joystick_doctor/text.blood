@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff
 }
 
-pub const KEYS: [Key; 199] = [
+pub const KEYS: [Key; 209] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 199] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -254,6 +254,16 @@ priv fn both(k: Key) -> (str, str) {
         .UpdateNoNetwork => ("GitHub did not answer. Check your connection and try again.", "GitHub no respondió. Revisa tu conexión y prueba de nuevo.")
         .UpdateNotTrusted => ("The update was not opened because it does not match the one GitHub published.", "No se abrió la actualización porque no coincide con la que publicó GitHub.")
         .UpdateNotice => ("There is a new version. It is in Settings.", "Hay una versión nueva. Está en Ajustes.")
+        .Log => ("Log", "Registro")
+        .LogDetail => ("The last 200 things that happened since the app opened.", "Las últimas 200 cosas que pasaron desde que se abrió la app.")
+        .LogEmpty => ("Nothing has happened yet.", "Todavía no pasó nada.")
+        .Copy => ("Copy", "Copiar")
+        .Clear => ("Clear", "Vaciar")
+        .LogCopied => ("Log copied.", "Registro copiado.")
+        .LogNotCopied => ("The log could not be copied. Try again.", "No se pudo copiar el registro. Prueba de nuevo.")
+        .LogOpen => ("Reading {value}.", "Leyendo {value}.")
+        .LogLost => ("The controller was disconnected.", "El mando se desconectó.")
+        .LogVirtualOff => ("Virtual controller off.", "Mando virtual apagado.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

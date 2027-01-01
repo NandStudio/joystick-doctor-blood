@@ -1,0 +1,9 @@
+namespace joystick_doctor.log
+
+test "only the last events stay and each one keeps its hour" {
+    let l = Log {}
+    for i in 0..205 { l.add("2027-01-31T18:05:09", .Info, "event $i") }
+    assert l.rows.len() == MOST_ROWS
+    assert l.rows[0].text == "event 5"
+    assert l.text().ends_with("18:05:09  INFO  event 204\n")
+}

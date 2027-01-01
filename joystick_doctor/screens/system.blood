@@ -29,7 +29,7 @@ pub struct System {
 
 pub fn System.on(s: System) -> bool { s.wanted || s.status is .On { .. } }
 
-priv fn status_text(l: joystick_doctor.text.Lang, s: System, connected: bool) -> str {
+pub fn status_text(l: joystick_doctor.text.Lang, s: System, connected: bool) -> str {
     match s.status {
         .On { slot } => joystick_doctor.text.tr_value(l, .VirtualOn, "${slot + 1}")
         .BusMissing => joystick_doctor.text.tr(l, .BusSilent)
@@ -40,14 +40,14 @@ priv fn status_text(l: joystick_doctor.text.Lang, s: System, connected: bool) ->
 }
 
 /// What games see besides the virtual controller.
-priv fn hiding_text(s: System) -> joystick_doctor.text.Key {
+pub fn hiding_text(s: System) -> joystick_doctor.text.Key {
     match s.hiding {
         .None => if s.hide { .WillHide } else { .TwoPads }
         .Missing => .TwoPads, .Hidden => .PadHidden, .NoDevice => .CannotHide, .Failed => .HideFailed, .Stuck => .StillHidden
     }
 }
 
-priv fn stage_text(s: joystick_doctor.setup.Stage) -> Option<joystick_doctor.text.Key> {
+pub fn stage_text(s: joystick_doctor.setup.Stage) -> Option<joystick_doctor.text.Key> {
     match s {
         .Idle => .None
         .Finding => .Some(.SetupFinding), .Downloading => .Some(.SetupDownloading), .Checking => .Some(.SetupChecking)

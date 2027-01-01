@@ -4,7 +4,11 @@ pub shareable extern service Drivers {
     fn present(which: u32) -> u32 = "jd_driver_present"
     fn page(which: u32) -> u32 = "jd_driver_page"
     fn folder(path: [u8]) -> u32 = "jd_open_folder"
+    fn copy(text: [u8]) -> u32 = "jd_copy_text"
 }
+
+/// Leaves text in the clipboard. Returns false when another program holds it.
+pub fn copy_text(text: str) -> bool needs { Drivers } { Drivers.copy(std.bytes.of_str(text)) != 0 }
 
 /// Shows a folder in the Explorer. Returns false when it is not there.
 pub fn open_folder(path: str) -> bool needs { Drivers } { Drivers.folder(std.bytes.of_str(path)) != 0 }

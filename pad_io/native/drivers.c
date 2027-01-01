@@ -41,3 +41,22 @@ uint32_t jd_open_folder(const uint8_t *path, size_t len) {
     if (kind == INVALID_FILE_ATTRIBUTES || !(kind & FILE_ATTRIBUTE_DIRECTORY)) return 0;
     return (INT_PTR)ShellExecuteW(NULL, L"explore", wide, NULL, NULL, SW_SHOWNORMAL) > 32;
 }
+
+// Leaves UTF-8 text in the clipboard.
+uint32_t jd_copy_text(const uint8_t *text, size_t len) {
+    if (len == 0 || len > 1 << 24) return 0;
+    int n = MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)len, NULL, 0);
+    HGLOBAL block = n > 0 ? GlobalAlloc(GMEM_MOVEABLE, ((size_t)n + 1) * sizeof(wchar_t)) : NULL;
+    wchar_t *wide = block ? GlobalLock(block) : NULL;
+    if (!wide) { if (block) GlobalFree(block); return 0; }
+    MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)len, wide, n);
+    wide[n] = 0;
+    GlobalUnlock(block);
+    if (!OpenClipboard(NULL)) { GlobalFree(block); return 0; }
+    EmptyClipboard();
+    // From here on the block belongs to Windows.
+    BOOL kept = SetClipboardData(CF_UNICODETEXT, block) != NULL;
+    CloseClipboard();
+    if (!kept) GlobalFree(block);
+    return kept;
+}

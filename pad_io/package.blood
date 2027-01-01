@@ -7,6 +7,6 @@ Package {
     deps: [Dep { name: "pad_core" }]
     ffi: Ffi {
         symbols: ["jd_*", "vigem_*"]
-        windows: Link { c_sources: ["native/xinput.c", "native/timer.c", "native/fonts.c", "native/language.c", "native/drivers.c", "native/clock.c", "native/smoothing.c", "native/hid.c", "native/devnode.c", "native/download.c", "native/setup.c", "vendor/hidapi/hid.c", "vendor/vigem/ViGEmClient.cpp"], include_dirs: ["vendor/vigem", "vendor/hidapi"], libs: ["winhttp", "wintrust", "crypt32", "ole32", "setupapi", "shell32", "cfgmgr32"] }
+        windows: Link { c_sources: ["native/xinput.c", "native/timer.c", "native/fonts.c", "native/language.c", "native/drivers.c", "native/clock.c", "native/smoothing.c", "native/hid.c", "native/devnode.c", "native/download.c", "native/setup.c", "vendor/hidapi/hid.c", "vendor/vigem/ViGEmClient.cpp"], include_dirs: ["vendor/vigem", "vendor/hidapi"], libs: ["winhttp", "wintrust", "crypt32", "ole32", "setupapi", "shell32", "user32", "cfgmgr32"] }
     }
 }

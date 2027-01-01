@@ -1,0 +1,35 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq) pub enum LogMsg { Copy, Clear }
+
+pub fn log<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, rows: [joystick_doctor.log.Entry], send: LogMsg -> Msg
+) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: GAP, justify: .SpaceBetween }) { mut v =>
+            v.col("words", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
+                v.text("title", joystick_doctor.text.tr(l, .Log), v.style(p.title()))
+                v.text("detail", joystick_doctor.text.tr(l, .LogDetail), v.style(p.quiet()))
+            }
+            if rows.len() > 0 {
+                v.row("options", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                    joystick_doctor.widgets.quiet(mut v, p, "copy", joystick_doctor.text.tr(l, .Copy), send(.Copy))
+                    joystick_doctor.widgets.quiet(mut v, p, "clear", joystick_doctor.text.tr(l, .Clear), send(.Clear))
+                }
+            }
+        }
+        if rows.len() == 0 { v.text("empty", joystick_doctor.text.tr(l, .LogEmpty), v.style(p.body())); return }
+        v.scroll("body", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+            // The newest is the one someone comes to look for.
+            for k in 0..rows.len() {
+                let i = rows.len() - 1 - k
+                let e = rows[i].clone()
+                v.row("row$i", ui.Box { gap: 14.0 }) { mut v =>
+                    v.text("time", e.time, v.style(p.small()))
+                    v.text("text", e.text, v.style(if e.level == .Warn { p.strong() } else { p.body() }))
+                }
+            }
+        }
+    }
+}

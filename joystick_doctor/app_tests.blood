@@ -137,7 +137,7 @@ test "a slider moves by one hundredth with the arrows and bends the plotted poin
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     let (x, before) = a.curves.live(a.diagnosis.now.state)
-    for _ in 0..12 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..joystick_doctor.screens.SCREENS.len() + 5 { press(mut w, mut a, mut sh, .Tab) }
     assert focus_ring(mut w, a, mut sh) >= 1.5
     press(mut w, mut a, mut sh, .Right)
     assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
@@ -155,7 +155,7 @@ test "dragging a slider sets the value under the pointer" {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    for _ in 0..12 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..joystick_doctor.screens.SCREENS.len() + 5 { press(mut w, mut a, mut sh, .Tab) }
     let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
     let r = w.slab.shown.presented[i]
     let y = r.y + r.h * 0.5
@@ -171,9 +171,9 @@ test "the arrows go round the sidebar" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Tab)
-    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Remap, .Profiles, .System, .Settings, .Diagnosis] {
+    for i in 1..joystick_doctor.screens.SCREENS.len() + 1 {
         press(mut w, mut a, mut sh, .Down)
-        assert a.at == s
+        assert a.at == joystick_doctor.screens.SCREENS[i % joystick_doctor.screens.SCREENS.len()]
     }
 }
 
@@ -675,5 +675,38 @@ test "a new version is announced and installed from Settings" {
         assert news.contains("There is a new version. It is in Settings.")
         assert news.contains("Version 9.0.0 is available.")
         assert asked == .Update
+    }
+}
+
+test "the log tells once each thing that happens" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let latest = std.sync.Mutex.new(open_pad())
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
+        let setup = std.sync.Mutex.new(joystick_doctor.setup.Setup {})
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { at: .Log }
+        let empty = sees(a)
+        for _ in 0..3 { a.update(.Tick, latest, measuring, output, found, setup, mut cmds) }
+        output.with { mut o => { o.wanted = true; o.status = .On { slot: 1 } } }
+        for _ in 0..3 { a.update(.Tick, latest, measuring, output, found, setup, mut cmds) }
+        latest.with { mut v => v.connected = false }
+        output.with { mut o => o.status = .PadLost }
+        for _ in 0..3 { a.update(.Tick, latest, measuring, output, found, setup, mut cmds) }
+        let full = sees(a)
+        let rows = a.log.rows.len()
+        a.update(.Log { msg: .Clear }, latest, measuring, output, found, setup, mut cmds)
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
+        let _ = std.sync.Mutex.into_inner(move setup)
+        assert empty.contains("Nothing has happened yet.")
+        assert rows == 4
+        assert full.contains("Reading Xbox controller 1.")
+        assert full.contains("Games see it as controller 2.")
+        assert full.contains("The controller was disconnected.")
+        assert a.log.rows.len() == 0
     }
 }

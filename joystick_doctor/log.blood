@@ -1,0 +1,27 @@
+namespace joystick_doctor.log
+
+@derive(Copy, Eq, Show) pub enum Level { Info, Ok, Warn }
+
+@derive(Eq) pub struct Entry { pub time: str, pub level: Level, pub text: str }
+
+/// What happened while the window was open, the oldest first.
+pub struct Log { pub rows: Vec<Entry> = [] }
+
+pub const MOST_ROWS: u64 = 200
+
+/// Adds an event. `now` is a time such as 2027-01-31T18:05:09, and only the hour stays.
+pub fn Log.add(mut l: Log, now: str, level: Level, text: str) {
+    if l.rows.len() >= MOST_ROWS { l.rows = l.rows[1..l.rows.len()].to_vec() }
+    l.rows.push(Entry { time: if now.len() == 19 { now[11..19].clone() } else { now.clone() }, level, text: text.clone() })
+}
+
+pub fn Entry.line(e: Entry) -> str {
+    let level = match e.level { .Info => "INFO", .Ok => "OK  ", .Warn => "WARN" }
+    "${e.time}  $level  ${e.text}"
+}
+
+pub fn Log.text(l: Log) -> str {
+    let out = ""
+    for e in l.rows { out.push("${e.line()}\n") }
+    out
+}

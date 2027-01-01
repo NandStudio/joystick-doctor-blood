@@ -11,6 +11,18 @@ priv const MIN_HEIGHT: f32 = 640.0
     Profiles { msg: joystick_doctor.screens.ProfilesMsg }
     System { msg: joystick_doctor.screens.SystemMsg }
     Settings { msg: joystick_doctor.screens.SettingsMsg }
+    Log { msg: joystick_doctor.screens.LogMsg }
+}
+
+/// What the log last told about.
+@derive(Copy, Eq)
+priv struct Told {
+    connected: bool = false
+    status: joystick_doctor.session.OutputStatus = .Off
+    hiding: joystick_doctor.hidhide.Hiding = .None
+    job: joystick_doctor.setup.Job = .None
+    stage: joystick_doctor.setup.Stage = .Idle
+    notice: Option<joystick_doctor.text.Key> = .None
 }
 
 /// What the window draws. The reader thread never touches it.
@@ -44,6 +56,8 @@ pub struct App {
     /// What the pad being read says of itself, when its button map can be chosen.
     priv descriptor: str = ""
     priv changed_ns: u64 = 0
+    pub log: joystick_doctor.log.Log = joystick_doctor.log.Log {}
+    priv told: Told = Told {}
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
@@ -66,6 +80,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 ) { msg => Msg.Profiles { msg } }
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
                 .Settings => joystick_doctor.screens.settings(mut v, p, a.lang, a.prefs, a.updates, a.newer) { msg => Msg.Settings { msg } }
+                .Log => joystick_doctor.screens.log(mut v, p, a.lang, a.log.rows) { msg => Msg.Log { msg } }
             }
         }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now, a.notice)
@@ -127,6 +142,34 @@ priv fn App.meet(mut a: App, key: pad_core.ProfileKey, output: std.sync.Mutex<jo
     if a.notice == .Some(.ProfileImported) { a.changed() }
 }
 
+priv fn App.event(mut a: App, level: joystick_doctor.log.Level, text: str) needs { pad_io.clock.WallClock } { a.log.add(pad_io.clock.now_text(), level, text) }
+
+/// Writes in the log what changed since the last look.
+priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock } {
+    let (now, s, before, l) = (a.diagnosis.now, a.system, a.told, a.lang)
+    if now.connected && !before.connected {
+        a.event(.Info, joystick_doctor.text.tr_value(l, .LogOpen, joystick_doctor.text.pad_name(l, now.family, now.slot, a.diagnosis.own)))
+    }
+    if !now.connected && before.connected { a.event(.Warn, joystick_doctor.text.tr(l, .LogLost)) }
+    if s.status != before.status {
+        let level: joystick_doctor.log.Level = match s.status { .On { .. } => .Ok, .Off => .Info, _ => .Warn }
+        a.event(level, if s.status == .Off { joystick_doctor.text.tr(l, .LogVirtualOff) } else { joystick_doctor.screens.status_text(l, s, now.connected) })
+    }
+    if s.hiding != before.hiding && s.hiding != joystick_doctor.hidhide.Hiding.None {
+        a.event(if s.hiding == .Hidden { .Ok } else { .Warn }, joystick_doctor.text.tr(l, joystick_doctor.screens.hiding_text(s)))
+    }
+    // The first search for updates is silent when it finds nothing.
+    let silent = s.job == joystick_doctor.setup.Job.Check && !a.updates.asked
+    if (s.job != before.job || s.stage != before.stage) && !silent {
+        if joystick_doctor.screens.stage_text(s.stage) is .Some(k) {
+            let who = match s.job { .Install { driver } => driver.name(), .Mode { .. } => "DsHidMini", _ => "Joystick Doctor" }
+            a.event(if s.stage is .Done | .Restart { .Ok } else if s.stage.busy() { .Info } else { .Warn }, "$who: ${joystick_doctor.text.tr(l, k)}")
+        }
+    }
+    if a.notice != before.notice { if a.notice is .Some(k) { a.event(.Info, joystick_doctor.text.tr(l, k)) } }
+    a.told = Told { connected: now.connected, status: s.status, hiding: s.hiding, job: s.job, stage: s.stage, notice: a.notice }
+}
+
 priv fn tick(
     mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>
@@ -179,6 +222,7 @@ priv fn tick(
         let done = m.run.take_result()
         if done is .Some(_) { a.diagnosis.result = move done }
     }
+    a.tell()
 }
 
 priv fn calibrate(
@@ -278,6 +322,10 @@ pub fn App.update(
             a.changed()
         }
         .Profiles { msg } => a.manage(msg)
+        .Log { msg } => match msg {
+            .Clear => a.log = joystick_doctor.log.Log {}
+            .Copy => a.notice = .Some(if pad_io.drivers.copy_text(a.log.text()) { .LogCopied } else { .LogNotCopied })
+        }
         .Settings { msg } => if msg is .CheckUpdate | .Update {
             a.updates.asked = true
             setup.with { mut s => s.ask(if msg is .Update { .Update } else { .Check }) }
