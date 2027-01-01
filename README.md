@@ -50,7 +50,7 @@ Each cell is the median of 5 runs, 10 for the start, with the lowest and highest
 
 The Python app uses less RAM and less CPU while it waits. Its high CPU use with a controller comes from reading Xbox controllers without a pause.
 
-Measured on 2027-01-01 with `tools/measure.ps1`: Ryzen 7 5700X3D, GTX 1660 SUPER, Windows 11 build 26300. `tools/latency` creates a virtual controller, changes a button 200 times per run and waits to see it in the one the app creates, so the delay of a USB controller or a screen is not included. The method itself adds 0.04 ms. The virtual controller rows run the Python app from source, without hiding the real controller. Start after a reboot and memory after hours of use: not measured.
+Measured on 2027-01-01 with `tools/measure.ps1`: Ryzen 7 5700X3D, GTX 1660 SUPER, Windows 11 build 26300. `tools/latency` creates a virtual controller, changes a button 200 times per run and waits to see it in the one the app creates, so the delay of a USB controller or a screen is not included. The method itself adds 0.04 ms. The virtual controller rows run the Python app from source, without hiding the real controller. With the virtual controller on for 10 minutes, the memory of neither app grew. Start after a reboot and memory after hours of use: not measured.
 
 ## Build it
 

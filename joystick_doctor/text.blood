@@ -26,10 +26,11 @@ pub enum Key {
     ProfileDamaged, ProfileUnread, ProfileUnsaved,
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
-    Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed
+    Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
+    RemoveAllAsk, KeepRules
 }
 
-pub const KEYS: [Key; 149] = [
+pub const KEYS: [Key; 151] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -52,7 +53,8 @@ pub const KEYS: [Key; 149] = [
     .ProfileDamaged, .ProfileUnread, .ProfileUnsaved,
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
-    .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed
+    .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
+    .RemoveAllAsk, .KeepRules
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -202,6 +204,8 @@ priv fn both(k: Key) -> (str, str) {
         .OpenFolder => ("Open the folder", "Abrir la carpeta")
         .SettingsUnsaved => ("The setting applies now but could not be saved.", "El ajuste se aplica ahora, pero no se pudo guardar.")
         .FolderFailed => ("Windows could not open the folder.", "Windows no pudo abrir la carpeta.")
+        .RemoveAllAsk => ("Every rule of this controller will be removed. Continue?", "Se quitarán todas las reglas de este mando. ¿Continuar?")
+        .KeepRules => ("Keep the rules", "Conservar las reglas")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

@@ -324,6 +324,10 @@ test "a rule is edited in place, removed, and a cancelled one leaves no trace" {
     assert r.update(.Remove { index: 0 })
     assert r.rules.len() == 1
     assert !r.update(.Remove { index: 7 })
+    assert !r.update(.AskClear)
+    assert r.asking
+    assert !r.update(.KeepRules)
+    assert !r.asking
     assert r.update(.Clear)
     assert r.rules.len() == 0
 }
@@ -423,5 +427,76 @@ test "language and theme change at once and are still there the next time" {
         a.folder = "nowhere that exists"
         a.set(.OpenFolder)
         assert a.notice == .Some(joystick_doctor.text.Key.FolderFailed)
+    }
+}
+
+/// Shows `now` to the app, as the next tick of the window does.
+priv fn show(mut a: App, now: joystick_doctor.session.Snapshot) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
+    let latest = std.sync.Mutex.new(now)
+    let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+    let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+    let cmds = ui.Cmds.new<Msg>()
+    a.update(.Tick, latest, measuring, output, mut cmds)
+    let _ = std.sync.Mutex.into_inner(move latest)
+    let _ = std.sync.Mutex.into_inner(move measuring)
+    let _ = std.sync.Mutex.into_inner(move output)
+}
+
+test "only the first controller takes the profile that Python named by slot" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("old\\profiles")?
+        std.sys.Fs.write_atomic("old\\profiles\\xinput_0000_0000.json", std.bytes.of_str("{\"calibration\":{\"left\":{\"center_x\":0.2}}}"))?
+        let a = App { folder: "data", old_folder: "old" }
+        show(mut a, plugged(5))
+        assert a.curves.cal.left.center_x == 0.2
+        show(mut a, plugged(6))
+        assert a.curves.cal.left.center_x == 0.0
+    }
+}
+
+test "a damaged profile is not replaced by the one of the previous app" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("old\\profiles")?
+        std.sys.Fs.make_dir_all("data\\profiles")?
+        let name = plugged(5).key().name()
+        std.sys.Fs.write_atomic("old\\profiles\\$name.json", std.bytes.of_str("{\"calibration\":{\"left\":{\"inner\":0.27}}}"))?
+        std.sys.Fs.write_atomic("data\\profiles\\$name.json", std.bytes.of_str("{ damaged"))?
+        let first = App { folder: "data", old_folder: "old" }
+        show(mut first, plugged(5))
+        let next = App { folder: "data", old_folder: "old" }
+        show(mut next, plugged(5))
+        assert next.curves.cal.left.inner == 0.10
+    }
+}
+
+test "another controller does not show the results of the last one" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let a = App { folder: "data" }
+        show(mut a, plugged(5))
+        a.calibration.finished = true
+        a.diagnosis.result = .Some(pad_core.analyze([], [], []))
+        show(mut a, plugged(5))
+        assert a.calibration.finished
+        show(mut a, plugged(6))
+        assert !a.calibration.finished
+        assert a.diagnosis.result is .None
+    }
+}
+
+test "a profile that could not be saved is saved later" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let a = App { folder: "data" }
+        show(mut a, plugged(5))
+        std.sys.Fs.make_dir_all("data")?
+        std.sys.Fs.write_atomic("data\\profiles", std.bytes.of_str("in the way"))?
+        a.manage(.Restore)
+        a.curves.cal.left.inner = 0.3
+        a.keep()
+        assert a.notice == .Some(joystick_doctor.text.Key.ProfileUnsaved)
+        std.sys.Fs.remove("data\\profiles")?
+        a.keep()
+        assert a.notice is .None
+        let .Found { profile } = joystick_doctor.files.load_profile("data", plugged(5).key()) else { assert false; return }
+        assert profile.cal.left.inner == 0.3
     }
 }

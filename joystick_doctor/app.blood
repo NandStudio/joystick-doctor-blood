@@ -68,6 +68,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
 pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<Msg>) {
     a.at = to
     a.profiles.asking = false
+    a.remap.asking = false
     a.notice = .None
     cmds.focus(to.entry())
 }
@@ -80,22 +81,31 @@ priv fn App.changed(mut a: App) { a.changed_ns = std.perf.now_ns() }
 /// Saves what changed since the last time.
 pub fn App.keep(mut a: App) needs { std.sys.Fs } {
     if a.changed_ns == 0 || !a.owned || a.folder.is_empty() { return }
-    a.changed_ns = 0
     a.profile.cal = a.curves.cal
     a.profile.rules = a.remap.rules.clone()
-    try { joystick_doctor.files.save_profile(a.folder, a.profile)? } catch { std.sys.IoError { .. } => a.notice = .Some(.ProfileUnsaved) }
+    try {
+        joystick_doctor.files.save_profile(a.folder, a.profile)?
+        a.changed_ns = 0
+        if a.notice == .Some(.ProfileUnsaved) { a.notice = .None }
+    } catch { std.sys.IoError { .. } => {
+        a.notice = .Some(.ProfileUnsaved)
+        a.changed()
+    } }
 }
 
 /// Brings the profile of the pad that was just connected.
 priv fn App.meet(mut a: App, key: pad_core.ProfileKey, output: std.sync.Mutex<joystick_doctor.session.Output>) needs { std.sys.Fs } {
     a.keep()
+    a.diagnosis.result = .None
+    a.calibration.finished = false
+    let unsaved = a.owned && a.changed_ns != 0
     // What was prepared before any pad was connected becomes the profile of a pad without one.
     let prepared = a.changed_ns != 0 && a.profile.key.backend.is_empty()
     let loaded = joystick_doctor.files.load_profile(a.folder, key)
     a.owned = !(loaded is .Unreadable)
-    a.notice = match loaded { .Damaged => .Some(.ProfileDamaged), .Unreadable => .Some(.ProfileUnread), _ => .None }
+    a.notice = match loaded { .Damaged => .Some(.ProfileDamaged), .Unreadable => .Some(.ProfileUnread), _ => if unsaved { .Some(.ProfileUnsaved) } else { .None } }
     if loaded is .Missing {
-        if joystick_doctor.files.old_profile(a.old_folder, key, a.diagnosis.now.slot) is .Some(old) {
+        if joystick_doctor.files.old_profile(a.folder, a.old_folder, key, a.diagnosis.now.slot) is .Some(old) {
             loaded = .Found { profile: old }
             a.notice = .Some(.ProfileImported)
         }
@@ -118,6 +128,8 @@ priv fn tick(
     if a.changed_ns != 0 && std.perf.now_ns() - a.changed_ns > SAVE_AFTER_NS { a.keep() }
     output.with { mut o =>
         o.cal = a.curves.cal
+        // Pressed just as the pad left: the next pad must not turn it on by itself.
+        if !a.diagnosis.now.connected { o.wanted = false }
         a.system.wanted = o.wanted
         a.system.status = o.status
     }

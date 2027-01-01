@@ -20,7 +20,10 @@ pub fn load_profile(folder: str, key: pad_core.ProfileKey) -> Loaded needs { std
         profile.key = key.clone()
         return .Found { profile }
     } catch { pad_core.BadProfile { .. } => { } }
-    try { std.sys.Fs.rename(path, "$path.bad")?; .Damaged } catch { std.sys.IoError { .. } => .Unreadable }
+    let aside = "$path.bad"
+    let n: u32 = 2
+    while std.sys.Fs.exists(aside) ?? false { aside = "$path.$n.bad"; n += 1 }
+    try { std.sys.Fs.rename(path, aside)?; .Damaged } catch { std.sys.IoError { .. } => .Unreadable }
 }
 
 /// Writes beside the old file, flushes, and then takes its place.
@@ -29,23 +32,31 @@ pub fn save_profile(folder: str, p: pad_core.Profile) needs { std.sys.Fs } fails
     std.sys.Fs.write_durable(profile_path(folder, p.key), std.bytes.of_str(p.encode()), .Ordered)?
 }
 
+/// The app has not kept any profile yet.
+priv fn untouched(folder: str) -> bool needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists("$folder\\profiles") ?? true) { return true }
+    try { std.sys.Fs.list("$folder\\profiles")?.len() == 0 } catch { std.sys.IoError { .. } => false }
+}
+
 /// The names the Python app may have given to the profile of this pad, best first.
-priv fn old_names(key: pad_core.ProfileKey, slot: u32) -> Vec<str> {
+priv fn old_names(key: pad_core.ProfileKey, slot: Option<u32>) -> Vec<str> {
     let out: Vec<str> = [key.name()]
     if key.vendor != 0 {
         for backend in ["hid_generic", "ds3"] {
             out.push(pad_core.ProfileKey { backend: backend.clone(), vendor: key.vendor, product: key.product }.name())
         }
     }
-    // It named Xbox pads after the slot they were in.
-    out.push(pad_core.ProfileKey { backend: key.backend.clone(), vendor: 0, product: slot }.name())
+    if slot is .Some(n) { out.push(pad_core.ProfileKey { backend: key.backend.clone(), vendor: 0, product: n }.name()) }
     out
 }
 
-/// The profile the Python app kept for this pad. Only reads.
-pub fn old_profile(old: str, key: pad_core.ProfileKey, slot: u32) -> Option<pad_core.Profile> needs { std.sys.Fs } {
-    if old.is_empty() { return .None }
-    for name in old_names(key, slot) {
+/// The profile the Python app kept for this pad. Only reads that folder.
+pub fn old_profile(folder: str, old: str, key: pad_core.ProfileKey, slot: u32) -> Option<pad_core.Profile> needs { std.sys.Fs } {
+    // One that was set aside as damaged must not come back as an older version of itself.
+    if old.is_empty() || (std.sys.Fs.exists("${profile_path(folder, key)}.bad") ?? true) { return .None }
+    // It named Xbox pads by slot, so that file says nothing about the model: only the first pad takes it.
+    let by_slot: Option<u32> = if untouched(folder) { .Some(slot) } else { .None }
+    for name in old_names(key, by_slot) {
         let bytes = std.sys.Fs.read_os(std.path.OsPath.from_str("$old\\profiles\\$name.json")) ?? []
         if bytes.len() == 0 { continue }
         try {

@@ -111,7 +111,7 @@ priv fn Reader.step(
     mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, control: Control
 ) -> Option<pad_core.PadState> needs { pad_io.xinput.XInput } {
     // Asking Windows about an empty slot is slow, so look for a pad twice a second.
-    if r.slot == ANY_SLOT && r.idle % (READ_HZ / 2) == 0 { 
+    if r.slot == ANY_SLOT && r.idle % (READ_HZ / 2) == 0 {
         r.slot = pick_slot(control.wanted.load(.Acquire))
         if r.slot != ANY_SLOT {
             let (vendor, product) = pad_io.xinput.usb_id(r.slot)
@@ -150,12 +150,11 @@ priv fn Reader.step(
     .Some(got.state)
 }
 
-pub fn output_status(output: std.sync.Mutex<Output>) -> OutputStatus { output.with { mut o => o.status } }
-
 priv fn output_wanted(output: std.sync.Mutex<Output>) -> bool { output.with { mut o => o.wanted } }
 
+/// After a normal stop `wanted` stays: the window may already have asked for it again.
 priv fn finish(output: std.sync.Mutex<Output>, status: OutputStatus) {
-    output.with { mut o => { o.wanted = false; o.status = status } }
+    output.with { mut o => { if status != OutputStatus.Off { o.wanted = false }; o.status = status } }
 }
 
 /// Copies the pad into a virtual one until the window stops it or the pad leaves.

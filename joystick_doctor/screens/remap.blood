@@ -16,6 +16,8 @@ pub struct Remap {
     pub rules: Vec<pad_core.RemapRule> = []
     pub draft: Option<Draft> = .None
     pub problem: Option<DraftProblem> = .None
+    /// Waiting for a yes before removing every rule.
+    pub asking: bool = false
 }
 
 @derive(Copy, Eq)
@@ -23,6 +25,8 @@ pub enum RemapMsg {
     New
     Edit { index: u64 }
     Remove { index: u64 }
+    AskClear
+    KeepRules
     Clear
     Source { button: pad_core.Button }
     Dest { button: pad_core.Button }
@@ -33,7 +37,9 @@ pub enum RemapMsg {
 
 /// Returns true when the rules changed.
 pub fn Remap.update(mut r: Remap, m: RemapMsg) -> bool {
+    r.asking = m == RemapMsg.AskClear
     match m {
+        .AskClear | .KeepRules => false
         .New => { r.draft = .Some(Draft {}); r.problem = .None; false }
         .Edit { index } => {
             if index >= r.rules.len() { return false }
@@ -164,8 +170,18 @@ pub fn remap<Msg>(
                 v.text("empty", joystick_doctor.text.tr(l, .NoRules), v.style(p.body()))
             } else {
                 for i in 0..r.rules.len() { rule_line(mut v, p, l, r.rules[i], i, now.state, send) }
-                v.row("all", ui.Box {}) { mut v =>
-                    joystick_doctor.widgets.quiet(mut v, p, "clear", joystick_doctor.text.tr(l, .RemoveAll), send(.Clear))
+                if r.asking {
+                    v.text("sure", joystick_doctor.text.tr(l, .RemoveAllAsk), v.style(p.body()))
+                    v.describe_live_polite()
+                }
+                v.row("all", ui.Box { gap: 8.0 }) { mut v =>
+                    if r.asking {
+                        v.key(.Escape, ui.Mods {}, send(.KeepRules))
+                        joystick_doctor.widgets.quiet(mut v, p, "keep", joystick_doctor.text.tr(l, .KeepRules), send(.KeepRules))
+                        joystick_doctor.widgets.quiet(mut v, p, "clear", joystick_doctor.text.tr(l, .RemoveAll), send(.Clear))
+                    } else {
+                        joystick_doctor.widgets.quiet(mut v, p, "ask", joystick_doctor.text.tr(l, .RemoveAll), send(.AskClear))
+                    }
                 }
             }
         }

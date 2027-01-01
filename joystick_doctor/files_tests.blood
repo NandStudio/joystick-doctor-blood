@@ -33,18 +33,39 @@ test "a profile of the Python app is found by model before slot and left as it w
         std.sys.Fs.write_atomic("$old\\hid_generic_046d_c21d.json", std.bytes.of_str(model))?
         std.sys.Fs.write_atomic("$old\\xinput_0000_0001.json", std.bytes.of_str(slot))?
         std.sys.Fs.write_atomic("$old\\xinput_046d_c21d.json", std.bytes.of_str("{ damaged"))?
-        let .Some(p) = old_profile("old", key(), 1) else { assert false; return }
+        let .Some(p) = old_profile("data", "old", key(), 1) else { assert false; return }
         assert p.cal.left.inner == 0.31
         assert p.rules.len() == 1
         assert p.key == key()
         let other = pad_core.ProfileKey { backend: "xinput", vendor: 1, product: 1 }
-        let .Some(q) = old_profile("old", other, 1) else { assert false; return }
+        let .Some(q) = old_profile("data", "old", other, 1) else { assert false; return }
         assert q.cal.left.inner == 0.22
-        assert old_profile("old", other, 3) is .None
-        assert old_profile("", key(), 1) is .None
+        assert old_profile("data", "old", other, 3) is .None
+        assert old_profile("data", "", key(), 1) is .None
         assert std.sys.Fs.list(old)?.len() == 3
         assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("$old\\hid_generic_046d_c21d.json"))? == model
         assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("$old\\xinput_0000_0001.json"))? == slot
         assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("$old\\xinput_046d_c21d.json"))? == "{ damaged"
+    }
+}
+
+test "a second damaged profile does not replace the first one set aside" {
+    provide { std.sys.MemFs } {
+        let path = profile_path("data", key())
+        std.sys.Fs.make_dir_all("data\\profiles")?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str("{ first"))?
+        assert load_profile("data", key()) is .Damaged
+        std.sys.Fs.write_atomic(path, std.bytes.of_str("{ second"))?
+        assert load_profile("data", key()) is .Damaged
+        assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("$path.bad"))? == "{ first"
+        assert std.sys.Fs.list("data\\profiles")?.len() == 2
+    }
+}
+
+test "a file saved by Notepad with its mark at the start is read" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("data\\profiles")?
+        std.sys.Fs.write_atomic(profile_path("data", key()), std.bytes.of_str("\u{feff}{\"calibration\":{\"left\":{\"inner\":0.2}}}"))?
+        assert load_profile("data", key()) is .Found { .. }
     }
 }

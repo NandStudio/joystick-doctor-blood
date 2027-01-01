@@ -50,7 +50,7 @@ Cada celda es la mediana de 5 vueltas, 10 en el arranque, con la menor y la mayo
 
 La app de Python usa menos RAM, y menos CPU mientras espera. Su alto uso de CPU con un mando viene de leer los de Xbox sin ninguna pausa.
 
-Medido el 1 de enero de 2027 con `tools/measure.ps1`: Ryzen 7 5700X3D, GTX 1660 SUPER, Windows 11 compilación 26300. `tools/latency` crea un mando virtual, cambia un botón 200 veces por vuelta y espera a verlo en el que crea la app, así que no incluye el retraso de un mando USB ni el de la pantalla. El método en sí añade 0,04 ms. Las filas del mando virtual ejecutan la app de Python desde su código, sin ocultar el mando real. El arranque tras reiniciar y la memoria tras horas de uso no se han medido.
+Medido el 1 de enero de 2027 con `tools/measure.ps1`: Ryzen 7 5700X3D, GTX 1660 SUPER, Windows 11 compilación 26300. `tools/latency` crea un mando virtual, cambia un botón 200 veces por vuelta y espera a verlo en el que crea la app, así que no incluye el retraso de un mando USB ni el de la pantalla. El método en sí añade 0,04 ms. Las filas del mando virtual ejecutan la app de Python desde su código, sin ocultar el mando real. Con el mando virtual encendido 10 minutos, la memoria de ninguna de las dos creció. El arranque tras reiniciar y la memoria tras horas de uso no se han medido.
 
 ## Compilarla
 

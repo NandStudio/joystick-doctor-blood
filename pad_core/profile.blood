@@ -89,7 +89,7 @@ priv fn rule_from(j: RuleJson) -> Option<RemapRule> {
 }
 
 pub fn Profile.decode(text: str) -> Profile fails { BadProfile } {
-    let j = try { std.json.decode<ProfileJson>(text)? } catch { _ => fail BadProfile {} }
+    let j = try { std.json.decode<ProfileJson>(text.replace("\u{feff}", ""))? } catch { _ => fail BadProfile {} }
     let rules: Vec<RemapRule> = []
     for r in j.remap { if rule_from(r) is .Some(rule) { if rules.len() < MAX_RULES { rules.push(rule) } } }
     Profile {
