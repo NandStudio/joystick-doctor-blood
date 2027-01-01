@@ -1,0 +1,35 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: check
+            run: blood check
+          - name: test
+            run: blood test --skip-tag driver,pad,net
+          - name: build
+            run: blood build joystick_doctor.main -o joystick-doctor.exe; if ($LASTEXITCODE) { exit 1 }; ./joystick-doctor.exe --version
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: C:\toolchain
+          key: toolchain-${{ hashFiles('.github/setup.ps1') }}
+      - run: ./.github/setup.ps1 -Root C:\toolchain
+      - run: ${{ matrix.run }}
