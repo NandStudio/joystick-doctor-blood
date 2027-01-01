@@ -360,7 +360,50 @@ pub fn App.greet(mut a: App) needs { pad_io.drivers.Drivers } {
     a.welcoming = !a.system.bus || !a.system.hide
 }
 
+/// Where the keyboard goes when the button that was pressed is no longer there. `asked` is the driver that was being asked about before.
+pub fn App.heir(a: App, msg: Msg, asked: Option<pad_io.drivers.Driver>) -> Option<ui.Id> {
+    let page = ui.key("window").child("top").child("page")
+    let body = page.child("body")
+    let main = page.child("header").child("main")
+    match msg {
+        .System { msg } => match msg {
+            .Ask { driver } => .Some(body.child(driver.name()).child("answer").child("yes"))
+            .Cancel => if asked is .Some(driver) { .Some(body.child(driver.name()).child("get").child("install")) } else { .None }
+            .Install { .. } | .SaveMode => .Some(a.at.entry())
+            _ => .None
+        }
+        .Profiles { msg } => match msg {
+            .Ask => .Some(body.child("factory").child("ways").child("keep"))
+            .Keep | .Restore => .Some(body.child("factory").child("ways").child("ask"))
+            .Export => .None
+        }
+        .Remap { msg } => match msg {
+            .AskClear => .Some(body.child("all").child("keep"))
+            .KeepRules => .Some(body.child("all").child("ask"))
+            .New | .Edit { .. } => .Some(page.child("header").child("ways").child("cancel"))
+            .Clear | .Remove { .. } | .Cancel | .Save => {
+                if a.remap.draft is .Some(_) { .None } else if a.remap.rules.len() < pad_core.MAX_RULES { .Some(main) } else { .Some(a.at.entry()) }
+            }
+            _ => .None
+        }
+        .Calibration { msg } => if msg == .Leave || (msg == .Back && a.calibration.step == .Rest) { .Some(main) } else { .None }
+        .Settings { msg } => if msg is .CheckUpdate | .Update { .Some(a.at.entry()) } else { .None }
+        .Log { msg } => if msg == .Clear { .Some(a.at.entry()) } else { .None }
+        _ => .None
+    }
+}
+
 pub fn App.update(
+    mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
+    measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
+    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>, mut cmds: ui.Cmds<Msg>
+) needs { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.Fs } {
+    let asked = a.system.asking
+    apply(mut a, msg, latest, measuring, output, found, setup, mut cmds)
+    if a.heir(msg, asked) is .Some(to) { cmds.focus(to) }
+}
+
+priv fn apply(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>, mut cmds: ui.Cmds<Msg>

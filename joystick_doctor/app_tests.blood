@@ -766,3 +766,40 @@ test "every sidebar entry fits in the smallest window" {
         assert r.h >= 39.0 && r.y + r.h <= MIN_HEIGHT - joystick_doctor.screens.STATUS_HEIGHT
     }
 }
+
+/// Whether the keyboard lands on something that is on screen after this message.
+priv fn lands(a: App, msg: Msg, asked: Option<pad_io.drivers.Driver>) -> bool {
+    let .Some(id) = a.heir(msg, asked) else { return false }
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    w.slab.shown.find(id) is .Some(_)
+}
+
+test "the keyboard goes to what takes the place of a button that is gone" {
+    let a = App { at: .System, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    a.system.asking = .Some(.HidHide)
+    assert lands(a, .System { msg: .Ask { driver: .HidHide } }, .None)
+    a.system.asking = .None
+    assert lands(a, .System { msg: .Cancel }, .Some(.HidHide))
+    assert lands(a, .System { msg: .Install { driver: .HidHide } }, .None)
+    a.at = .Profiles
+    a.profile.key = pad_core.ProfileKey { backend: "xinput", vendor: 1, product: 2 }
+    a.profiles.asking = true
+    assert lands(a, .Profiles { msg: .Ask }, .None)
+    a.profiles.asking = false
+    assert lands(a, .Profiles { msg: .Keep }, .None)
+    a.at = .Remap
+    assert lands(a, .Remap { msg: .Clear }, .None)
+    a.remap.rules = [pad_core.RemapRule { sources: 1, dest: .B }]
+    a.remap.asking = true
+    assert lands(a, .Remap { msg: .AskClear }, .None)
+    a.remap.asking = false
+    assert lands(a, .Remap { msg: .KeepRules }, .None)
+    let _ = a.remap.update(.New)
+    assert lands(a, .Remap { msg: .New }, .None)
+    a.at = .Calibration
+    assert lands(a, .Calibration { msg: .Leave }, .None)
+    a.at = .Log
+    assert lands(a, .Log { msg: .Clear }, .None)
+}

@@ -44,9 +44,9 @@ priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: jo
         match d.status() {
             .Live => {
                 let label = if d.result is .Some(_) { joystick_doctor.text.tr(l, .RunAgain) } else { joystick_doctor.text.tr(l, .RunDiagnosis) }
-                joystick_doctor.widgets.primary(mut v, p, "start", label, send(.Start))
+                joystick_doctor.widgets.primary(mut v, p, "main", label, send(.Start))
             }
-            .Reading => joystick_doctor.widgets.primary(mut v, p, "cancel", joystick_doctor.text.tr(l, .Cancel), send(.Cancel))
+            .Reading => joystick_doctor.widgets.primary(mut v, p, "main", joystick_doctor.text.tr(l, .Cancel), send(.Cancel))
             _ => ()
         }
     }
