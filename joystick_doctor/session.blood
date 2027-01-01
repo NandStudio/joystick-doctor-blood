@@ -3,6 +3,10 @@ namespace joystick_doctor.session
 /// Follow the first controller that appears.
 pub const ANY_SLOT: u32 = 4
 pub const READ_HZ: u32 = 250
+/// While the virtual controller is on, since every wait between readings is delay in the game.
+pub const DRIVE_HZ: u32 = 1000
+/// The measurements keep the pace of READ_HZ, with room for a beat that comes early.
+priv const FEED_EVERY_NS: u64 = 3500000
 
 /// What the window knows about the controller right now.
 @derive(Copy)
@@ -104,6 +108,7 @@ priv struct Reader {
     idle: u32 = 0
     reads: u32 = 0
     second_ns: u64 = 0
+    fed_ns: u64 = 0
 }
 
 /// One reading, shared with the window. Nothing when no pad answers.
@@ -145,7 +150,10 @@ priv fn Reader.step(
         v.lost = false
         if rate is .Some(hz) { v.rate_hz = if hz > 1 { hz } else { 0 } }
     }
-    measuring.with { mut v => v.feed(got.state) }
+    if now - r.fed_ns >= FEED_EVERY_NS {
+        r.fed_ns = now
+        measuring.with { mut v => v.feed(got.state) }
+    }
     r.packet = got.packet
     .Some(got.state)
 }
@@ -159,13 +167,16 @@ priv fn finish(output: std.sync.Mutex<Output>, status: OutputStatus) {
 
 /// Copies the pad into a virtual one until the window stops it or the pad leaves.
 priv fn drive(
-    mut r: Reader, mut pacer: pad_io.timer.Pacer, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>
+    mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>
     output: std.sync.Mutex<Output>, control: Control
 ) needs { pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem } {
+    let pacer = try { pad_io.timer.open(DRIVE_HZ)? } catch {
+        pad_io.timer.TimerError { .. } => { finish(output, .Failed { code: 0 }); return }
+    }
     let pad = try { pad_io.vigem.open()? } catch {
-        pad_io.vigem.VigemError.BusMissing => { finish(output, .BusMissing); return }
-        pad_io.vigem.VigemError.PlugFailed { code } => { finish(output, .Failed { code }); return }
-        pad_io.vigem.VigemError.SendFailed { code } => { finish(output, .Failed { code }); return }
+        pad_io.vigem.VigemError.BusMissing => { pacer.close(); finish(output, .BusMissing); return }
+        pad_io.vigem.VigemError.PlugFailed { code } => { pacer.close(); finish(output, .Failed { code }); return }
+        pad_io.vigem.VigemError.SendFailed { code } => { pacer.close(); finish(output, .Failed { code }); return }
     }
     let refused: u32 = 0
     let end: OutputStatus = .Off
@@ -176,12 +187,13 @@ priv fn drive(
         if !wanted { break }
         let code = try { pad.send(sent)?; 0u32 } catch { pad_io.vigem.VigemError.SendFailed { code } => code, _ => 0 }
         refused = if code == 0 { 0 } else { refused + 1 }
-        if refused > READ_HZ { end = .Failed { code }; break }
+        if refused > DRIVE_HZ { end = .Failed { code }; break }
         if pad.slot() is .Some(slot) { output.with { mut o => o.status = .On { slot } } }
     }
     // A game keeps the last report it saw, so leave nothing pressed.
     pad.send(pad_core.PadState {}) ?? ()
     pad.close()
+    pacer.close()
     finish(output, end)
 }
 
@@ -194,7 +206,7 @@ pub fn read_loop(
     while !control.stopping.load(.Acquire) {
         pacer.wait()
         let found = r.step(latest, measuring, control) is .Some(_)
-        if found && output_wanted(output) { drive(mut r, mut pacer, latest, measuring, output, control) }
+        if found && output_wanted(output) { drive(mut r, latest, measuring, output, control) }
     }
     pacer.close()
 }
