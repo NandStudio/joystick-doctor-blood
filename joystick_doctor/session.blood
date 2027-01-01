@@ -49,6 +49,21 @@ pub struct Output {
     pub wanted: bool = false
     pub cal: pad_core.Calibration = pad_core.Calibration {}
     pub status: OutputStatus = .Off
+    priv rules: Vec<pad_core.RemapRule> = []
+    priv remap: pad_core.RemapState = pad_core.RemapState.new()
+}
+
+pub fn Output.new() -> Output { Output {} }
+
+/// Changes the rules and forgets which ones a hold button had switched on.
+pub fn Output.set_rules(mut o: Output, rules: [pad_core.RemapRule]) {
+    o.rules = rules.to_vec()
+    o.remap = pad_core.RemapState.new()
+}
+
+/// What the virtual controller sends for a reading: calibrated first, then remapped.
+pub fn Output.mix(mut o: Output, s: pad_core.PadState) -> pad_core.PadState {
+    pad_core.remap(pad_core.apply(s, o.cal), o.rules, mut o.remap)
 }
 
 /// How the window steers the reader thread.
@@ -139,9 +154,9 @@ priv fn drive(
     while !control.stopping.load(.Acquire) {
         pacer.wait()
         let .Some(state) = r.step(latest, measuring, control) else { end = .PadLost; break }
-        let (wanted, cal) = output.with { mut o => (o.wanted, o.cal) }
+        let (wanted, sent) = output.with { mut o => (o.wanted, o.mix(state)) }
         if !wanted { break }
-        let code = try { pad.send(pad_core.apply(state, cal))?; 0u32 } catch { pad_io.vigem.VigemError.SendFailed { code } => code, _ => 0 }
+        let code = try { pad.send(sent)?; 0u32 } catch { pad_io.vigem.VigemError.SendFailed { code } => code, _ => 0 }
         refused = if code == 0 { 0 } else { refused + 1 }
         if refused > READ_HZ { end = .Failed { code }; break }
         if pad.slot() is .Some(slot) { output.with { mut o => o.status = .On { slot } } }

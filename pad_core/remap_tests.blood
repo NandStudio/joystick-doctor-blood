@@ -1,0 +1,57 @@
+namespace pad_core
+
+@derive(std.Json) priv struct RuleRow { sources: Vec<u64>, dest: u64, hold: i64 }
+@derive(std.Json) priv struct RemapCase { consume: bool, rules: Vec<RuleRow>, r#in: Vec<Vec<f64>>, out: Vec<Vec<f64>> }
+
+priv fn rule_of(r: RuleRow) -> RemapRule {
+    let sources: u32 = 0
+    for i in r.sources { sources |= BUTTONS[i].bit() }
+    RemapRule { sources, dest: BUTTONS[r.dest], toggle_hold: if r.hold < 0 { .None } else { .Some(BUTTONS[r.hold.to_u64()]) } }
+}
+
+test "remapping agrees with the Python engine" {
+    provide { std.sys.SystemFs } {
+        let cases: Vec<RemapCase> = std.json.decode<Vec<RemapCase>>(pad_core.fixture.read("remap")?)?
+        let seen: u64 = 0
+        for c in cases {
+            // The Python app never keeps the source buttons pressed.
+            if !c.consume { continue }
+            seen += 1
+            let rules: Vec<RemapRule> = []
+            for r in c.rules { rules.push(rule_of(r)) }
+            let st = RemapState {}
+            for i in 0..c.r#in.len() {
+                let got = remap(pad_core.fixture.sample(c.r#in[i]), rules, mut st)
+                let want = pad_core.fixture.sample(c.out[i])
+                assert got.held == want.held
+                assert got.lt == want.lt
+                assert got.rt == want.rt
+                assert got.lx == want.lx
+            }
+        }
+        assert seen == 48
+    }
+}
+
+test "a combination wins over the single buttons it contains" {
+    let rules = [
+        RemapRule { sources: Button.A.bit(), dest: .X }
+        RemapRule { sources: Button.A.bit() | Button.B.bit(), dest: .Rt }
+    ]
+    let st = RemapState {}
+    let both = remap(PadState { held: Button.A.bit() | Button.B.bit() }, rules, mut st)
+    assert both.rt == 1.0
+    assert !both.pressed(.A)
+    assert !both.pressed(.B)
+}
+
+test "a hold button switches its rule on and off" {
+    let rules = [RemapRule { sources: Button.A.bit(), dest: .Y, toggle_hold: .Some(.Back) }]
+    let st = RemapState {}
+    let a = PadState { held: Button.A.bit() }
+    assert remap(a, rules, mut st).pressed(.A)
+    let _ = remap(PadState { held: Button.Back.bit() }, rules, mut st)
+    assert remap(a, rules, mut st).pressed(.Y)
+    let _ = remap(PadState { held: Button.Back.bit() }, rules, mut st)
+    assert !remap(a, rules, mut st).pressed(.Y)
+}

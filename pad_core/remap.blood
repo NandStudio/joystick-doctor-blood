@@ -1,0 +1,59 @@
+namespace pad_core
+
+/// Pressing every button in `sources` presses `dest` instead.
+@derive(Copy, Eq)
+pub struct RemapRule {
+    /// The buttons as bits.
+    pub sources: u32
+    pub dest: Button
+    /// Pressing this one switches the rule on and off. It starts off.
+    pub toggle_hold: Option<Button> = .None
+}
+
+pub const MAX_RULES: u64 = 32
+
+/// Which hold buttons are down and which rules they switched on.
+@derive(Copy) pub struct RemapState { priv down: u32 = 0, priv on: u32 = 0 }
+
+pub fn RemapState.new() -> RemapState { RemapState {} }
+
+priv fn held_bits(s: PadState) -> u32 {
+    let out: u32 = 0
+    for b in BUTTONS { if s.pressed(b) { out |= b.bit() } }
+    out
+}
+
+priv fn RemapState.allows(mut st: RemapState, rule: RemapRule, index: u64, held: u32) -> bool {
+    let .Some(hold) = rule.toggle_hold else { return true }
+    let bit = hold.bit()
+    let me = 1u32 << index.to_u32()
+    if held & bit != 0 && st.down & bit == 0 { st.on ^= me }
+    st.down = if held & bit != 0 { st.down | bit } else { st.down & ~bit }
+    st.on & me != 0
+}
+
+/// `s` with the rules applied, the longest combinations first.
+pub fn remap(s: PadState, rules: [RemapRule], mut st: RemapState) -> PadState {
+    if rules.len() == 0 { return s }
+    let held = held_bits(s)
+    let used: u32 = 0
+    let made: u32 = 0
+    for back in 0..BUTTONS.len() {
+        let size = BUTTONS.len() - back
+        for i in 0..rules.len() {
+            let rule = rules[i]
+            if i >= MAX_RULES || rule.sources.popcount().to_u64() != size { continue }
+            if !st.allows(rule, i, held) || held & rule.sources != rule.sources { continue }
+            made |= rule.dest.bit()
+            used |= rule.sources
+        }
+    }
+    let out = s
+    for b in BUTTONS {
+        if used & b.bit() != 0 { out.set(b, false) }
+        // A trigger that is both used and made stays pressed, a button does not.
+        let free = used & b.bit() == 0 || b == .Lt || b == .Rt
+        if made & b.bit() != 0 && free { out.set(b, true) }
+    }
+    out
+}

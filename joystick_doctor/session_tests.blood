@@ -139,3 +139,12 @@ test "losing the pad releases every button and says why" {
         assert !adopted
     }
 }
+
+test "the output calibrates first and remaps what is left" {
+    let o = Output {}
+    o.set_rules([pad_core.RemapRule { sources: pad_core.Button.A.bit(), dest: .Lt }])
+    let sent = o.mix(pad_core.PadState { lx: 0.05, held: pad_core.Button.A.bit() })
+    assert sent.lx == 0.0
+    assert sent.lt == 1.0
+    assert !sent.pressed(.A)
+}
