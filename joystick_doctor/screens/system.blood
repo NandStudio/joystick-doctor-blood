@@ -9,6 +9,7 @@ pub struct System {
     pub hide: bool = false
     pub wanted: bool = false
     pub status: joystick_doctor.session.OutputStatus = .Off
+    pub hiding: joystick_doctor.hidhide.Hiding = .None
 }
 
 pub fn System.on(s: System) -> bool { s.wanted || s.status is .On { .. } }
@@ -20,6 +21,14 @@ priv fn status_text(l: joystick_doctor.text.Lang, s: System, connected: bool) ->
         .Failed { code } => joystick_doctor.text.tr_value(l, .VirtualFailed, "$code")
         .PadLost => joystick_doctor.text.tr(l, .VirtualLost)
         .Off => joystick_doctor.text.tr(l, if connected { .VirtualOff } else { .VirtualNeedsPad })
+    }
+}
+
+/// What games see besides the virtual controller.
+priv fn hiding_text(s: System) -> joystick_doctor.text.Key {
+    match s.hiding {
+        .None => if s.hide { .WillHide } else { .TwoPads }
+        .Missing => .TwoPads, .Hidden => .PadHidden, .NoDevice => .CannotHide, .Failed => .HideFailed, .Stuck => .StillHidden
     }
 }
 
@@ -65,7 +74,11 @@ pub fn system<Msg>(
                 let state = if s.bus { status_text(l, s, now.connected) } else { joystick_doctor.text.tr(l, .BusNeeded) }
                 v.text("state", state, v.style(p.body()))
                 v.describe_live_polite()
-                if s.bus { v.text("two", joystick_doctor.text.tr(l, .TwoPads), v.style(p.quiet())) }
+                if s.bus || s.hiding == joystick_doctor.hidhide.Hiding.Stuck {
+                    let bad = s.hiding is .Failed | .Stuck
+                    v.text("two", joystick_doctor.text.tr(l, hiding_text(s)), v.style(if bad { p.strong() } else { p.quiet() }))
+                    v.describe_live_polite()
+                }
             }
             driver_card(mut v, p, l, .ViGEmBus, s.bus, send)
             driver_card(mut v, p, l, .HidHide, s.hide, send)

@@ -20,12 +20,13 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 
 - Windows 10 or 11, 64-bit, on a processor with AVX2.
 - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) for the virtual controller. Everything else works without it.
+- [HidHide](https://github.com/nefarius/HidHide/releases), optional, so games do not see two controllers. This app adds itself to the list of programs that can see hidden devices, and stays there.
 
 ## Known limits
 
 - It reads Xbox controllers and others that use XInput, the DualShock 4, the DualSense and the Switch Pro Controller. The DualShock 3 and the generic ones that the Python app supports are not ported yet.
 - The PlayStation and Switch controllers were tested with generated reports and a virtual DualShock 4, not yet with real ones.
-- It does not hide the real controller, so some games see two.
+- Hiding the real controller with HidHide was tested with a stand-in for HidHide, not yet with the real one.
 - Two controllers of the same model share a profile.
 - So far it has been tested with a virtual controller, not with a real one.
 

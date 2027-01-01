@@ -18,7 +18,7 @@ pub enum Key {
     LeftShort, RightShort, TriggerShort, BothShort, Limits, Center
     System, SystemDetail, VirtualPad, TurnOn, TurnOff, VirtualOff,
     VirtualOn, VirtualLost, VirtualNeedsPad, VirtualFailed, BusSilent, BusNeeded,
-    TwoPads, Installed, NotInstalled, BusPurpose, HidePurpose, Download,
+    TwoPads, WillHide, PadHidden, CannotHide, HideFailed, StillHidden, Installed, NotInstalled, BusPurpose, HidePurpose, Download,
     Remap, RemapDetail, AddRule, NoRules, RuleLine, RuleHold,
     PressedNow, Edit, Remove, RemoveAll, RuleTitle, RuleDetail,
     RuleSources, RuleDest, RuleSwitch, AlwaysOn, SaveRule,
@@ -30,7 +30,7 @@ pub enum Key {
     RemoveAllAsk, KeepRules
 }
 
-pub const KEYS: [Key; 153] = [
+pub const KEYS: [Key; 158] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -45,7 +45,7 @@ pub const KEYS: [Key; 153] = [
     .LeftShort, .RightShort, .TriggerShort, .BothShort, .Limits, .Center
     .System, .SystemDetail, .VirtualPad, .TurnOn, .TurnOff, .VirtualOff,
     .VirtualOn, .VirtualLost, .VirtualNeedsPad, .VirtualFailed, .BusSilent, .BusNeeded,
-    .TwoPads, .Installed, .NotInstalled, .BusPurpose, .HidePurpose, .Download,
+    .TwoPads, .WillHide, .PadHidden, .CannotHide, .HideFailed, .StillHidden, .Installed, .NotInstalled, .BusPurpose, .HidePurpose, .Download,
     .Remap, .RemapDetail, .AddRule, .NoRules, .RuleLine, .RuleHold,
     .PressedNow, .Edit, .Remove, .RemoveAll, .RuleTitle, .RuleDetail,
     .RuleSources, .RuleDest, .RuleSwitch, .AlwaysOn, .SaveRule,
@@ -149,11 +149,16 @@ priv fn both(k: Key) -> (str, str) {
         .VirtualFailed => ("Windows did not create it. Error {value}.", "Windows no lo creó. Error {value}.")
         .BusSilent => ("ViGEmBus is installed but does not answer. Restart Windows and try again.", "ViGEmBus está instalado pero no responde. Reinicia Windows y prueba otra vez.")
         .BusNeeded => ("ViGEmBus is missing. Install it to create the virtual controller.", "Falta ViGEmBus. Instálalo para crear el mando virtual.")
-        .TwoPads => ("While it is on, some games see two controllers: yours and the virtual one.", "Mientras está encendido, algunos juegos ven dos mandos: el tuyo y el virtual.")
+        .TwoPads => ("While it is on, some games see two controllers: yours and the virtual one. HidHide prevents it.", "Mientras está encendido, algunos juegos ven dos mandos: el tuyo y el virtual. HidHide lo evita.")
+        .WillHide => ("While it is on, HidHide hides your controller so games only see the virtual one.", "Mientras está encendido, HidHide oculta tu mando para que los juegos solo vean el virtual.")
+        .PadHidden => ("Your controller is hidden from games. Restart any game that was already open.", "Tu mando está oculto para los juegos. Reinicia los que ya estaban abiertos.")
+        .CannotHide => ("Windows gives no way to hide this controller, so some games see two.", "Windows no permite ocultar este mando, así que algunos juegos ven dos.")
+        .HideFailed => ("HidHide did not hide your controller, so some games see two. Close the HidHide window if it is open and try again.", "HidHide no ocultó tu mando, así que algunos juegos ven dos. Cierra la ventana de HidHide si está abierta y prueba otra vez.")
+        .StillHidden => ("Your controller may still be hidden from games. Turn the virtual one on and off, or remove yours from the list in HidHide.", "Puede que tu mando siga oculto para los juegos. Enciende y apaga el virtual, o quita el tuyo de la lista de HidHide.")
         .Installed => ("Installed", "Instalado")
         .NotInstalled => ("Not installed", "No instalado")
         .BusPurpose => ("Creates the virtual controller that games see.", "Crea el mando virtual que ven los juegos.")
-        .HidePurpose => ("Can hide your controller so games only see the virtual one. This app does not use it yet.", "Puede ocultar tu mando para que los juegos solo vean el virtual. Esta app todavía no lo usa.")
+        .HidePurpose => ("Hides your controller while the virtual one is on.", "Oculta tu mando mientras el virtual está encendido.")
         .Download => ("Open the {value} download page", "Abrir la página de descarga de {value}")
         .Remap => ("Buttons", "Botones")
         .RemapDetail => ("Make a button, or several together, send another one.", "Haz que un botón, o varios a la vez, envíen otro.")

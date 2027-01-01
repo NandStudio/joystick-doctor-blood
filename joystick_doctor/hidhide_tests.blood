@@ -2,10 +2,10 @@ namespace joystick_doctor.hidhide
 
 priv const CLI: str = "P\\HidHide\\x64\\HidHideCLI.exe"
 
-priv fn slurp(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "" }
+pub fn slurp(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "" }
 
 /// Stands for HidHide. Files keep its state and every order it got, so no test touches the real one.
-priv layer FakeHidHide(refuses: str): std.sys.Process needs { std.sys.Fs } {
+pub layer FakeHidHide(refuses: str): std.sys.Process needs { std.sys.Fs } {
     fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
         let line = std.text.join(cmd.args, " ")
         std.sys.Fs.write("log", std.bytes.of_str("${slurp("log")}${cmd.program}: $line\n"))?
@@ -34,7 +34,7 @@ priv layer FakeHidHide(refuses: str): std.sys.Process needs { std.sys.Fs } {
     fn exit(_code: u8) { () }
 }
 
-priv fn installed(cloak: str, devices: str) -> Hider needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn installed(cloak: str, devices: str) -> Hider needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all("P\\HidHide\\x64")?
     std.sys.Fs.write(CLI, [])?
     std.sys.Fs.write("cloak", std.bytes.of_str(cloak))?
@@ -104,5 +104,17 @@ test "without HidHide or without a device no order is given" {
         let h = installed("--cloak-off", "")?
         assert h.hide([]) == .NoDevice
         assert slurp("log").is_empty()
+    }
+}
+
+// Only asks. The list of hidden devices belongs to whoever uses this computer.
+@tag("driver") @timeout(ms: 15000)
+test "the real HidHide answers the question asked before hiding" {
+    provide { std.sys.SystemFs, std.sys.SystemProcess } {
+        let h = Hider { roots: ["C:\\Program Files"] }
+        if h.cli() is .Some(cli) {
+            let answer = order(cli, ["--cloak-state", "--dev-list"]) ?? ""
+            assert answer.contains("--cloak-on") || answer.contains("--cloak-off")
+        }
     }
 }

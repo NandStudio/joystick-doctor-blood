@@ -137,6 +137,7 @@ priv fn tick(
         if !a.diagnosis.now.connected { o.wanted = false }
         a.system.wanted = o.wanted
         a.system.status = o.status
+        a.system.hiding = o.hiding
     }
     if a.at == .System {
         a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()

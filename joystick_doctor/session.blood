@@ -59,6 +59,8 @@ pub struct Output {
     pub wanted: bool = false
     pub cal: pad_core.Calibration = pad_core.Calibration {}
     pub status: OutputStatus = .Off
+    /// Whether games can still see the controller being read.
+    pub hiding: joystick_doctor.hidhide.Hiding = .None
     priv rules: Vec<pad_core.RemapRule> = []
     priv remap: pad_core.RemapState = pad_core.RemapState.new()
 }
@@ -249,19 +251,44 @@ priv fn finish(output: std.sync.Mutex<Output>, status: OutputStatus) {
     output.with { mut o => { if status != OutputStatus.Off { o.wanted = false }; o.status = status } }
 }
 
+/// The devices behind the controller being read. Asked before the virtual one exists, since that one looks like an Xbox pad too.
+priv fn to_hide(s: pad_io.source.Source, open: str) -> Vec<str> needs { pad_io.hid.Hid } {
+    let paths: Vec<str> = []
+    if s.family != .Xbox { paths.push(open.clone()) } else {
+        for d in pad_io.hid.list() {
+            let same = s.vendor == 0 || (d.vendor == s.vendor && d.product == s.product)
+            if same && d.path.lower().contains("&ig_") { paths.push(d.path.clone()) }
+        }
+    }
+    let out: Vec<str> = []
+    for p in paths {
+        let name = pad_io.hid.instance_id(p)
+        if !name.is_empty() { out.push(name) }
+    }
+    out
+}
+
+priv fn show_again(output: std.sync.Mutex<Output>, hider: joystick_doctor.hidhide.Hider) needs { std.sys.Process, std.sys.Fs } {
+    let clean = hider.restore()
+    output.with { mut o => o.hiding = if clean { .None } else { .Stuck } }
+}
+
 /// Copies the pad into a virtual one until the window stops it or the pad leaves.
 priv fn drive(
     mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>
-    output: std.sync.Mutex<Output>, found: std.sync.Mutex<Found>, control: Control
-) needs { pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem } {
+    output: std.sync.Mutex<Output>, found: std.sync.Mutex<Found>, control: Control, hider: joystick_doctor.hidhide.Hider
+) needs { pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, std.sys.Process, std.sys.Fs } {
     let pacer = try { pad_io.timer.open(DRIVE_HZ)? } catch {
         pad_io.timer.TimerError { .. } => { finish(output, .Failed { code: 0 }); return }
     }
+    let devices = to_hide(r.source, found.with { mut f => f.open.clone() })
     let pad = try { pad_io.vigem.open()? } catch {
         pad_io.vigem.VigemError.BusMissing => { pacer.close(); finish(output, .BusMissing); return }
         pad_io.vigem.VigemError.PlugFailed { code } => { pacer.close(); finish(output, .Failed { code }); return }
         pad_io.vigem.VigemError.SendFailed { code } => { pacer.close(); finish(output, .Failed { code }); return }
     }
+    let hiding = hider.hide(devices)
+    output.with { mut o => o.hiding = hiding }
     let refused: u32 = 0
     let end: OutputStatus = .Off
     while !control.stopping.load(.Acquire) {
@@ -278,14 +305,17 @@ priv fn drive(
     pad.send(pad_core.PadState {}) ?? ()
     pad.close()
     pacer.close()
+    show_again(output, hider)
     finish(output, end)
 }
 
 /// Reads, and drives the virtual controller when asked, until `Control.stop` is called.
 pub fn read_loop(
     latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, output: std.sync.Mutex<Output>
-    found: std.sync.Mutex<Found>, control: Control
-) needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem } fails { pad_io.timer.TimerError } {
+    found: std.sync.Mutex<Found>, control: Control, hider: joystick_doctor.hidhide.Hider
+) needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, std.sys.Process, std.sys.Fs } fails { pad_io.timer.TimerError } {
+    // A run that ended badly may have left a controller hidden.
+    show_again(output, hider)
     let pacer = pad_io.timer.open(READ_HZ)?
     scope {
         let watcher = fork { watch_loop(found, output, control)? }
@@ -293,7 +323,7 @@ pub fn read_loop(
         while !control.stopping.load(.Acquire) {
             pacer.wait()
             let connected = r.step(latest, measuring, found) is .Some(_)
-            if connected && output_wanted(output) { drive(mut r, latest, measuring, output, found, control) }
+            if connected && output_wanted(output) { drive(mut r, latest, measuring, output, found, control, hider) }
         }
         r.source.close()
         let _ = watcher.join()

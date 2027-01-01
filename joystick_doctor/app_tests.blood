@@ -551,3 +551,17 @@ test "a rule shows the buttons of the controller and the ones the game receives"
     assert text.contains("Cross + L1 sends B")
     assert text.contains("Switched on and off with Create")
 }
+
+test "the system screen says whether games still see the controller" {
+    let a = App { at: .System, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    a.system.bus = true
+    a.system.hide = true
+    assert !sees(a).contains("some games see two")
+    a.system.hiding = .Hidden
+    assert sees(a).contains("Your controller is hidden from games.")
+    a.system.hiding = .Failed
+    assert sees(a).contains("HidHide did not hide your controller")
+    a.system.bus = false
+    a.system.hiding = .Stuck
+    assert sees(a).contains("may still be hidden")
+}

@@ -20,12 +20,13 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 - Windows 10 u 11 de 64 bits, en un procesador con AVX2.
 - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) para el mando virtual. Lo demás funciona sin él.
+- [HidHide](https://github.com/nefarius/HidHide/releases), opcional, para que los juegos no vean dos mandos. La app se añade a la lista de programas que pueden ver los dispositivos ocultos, y se queda en ella.
 
 ## Límites conocidos
 
 - Lee mandos de Xbox y otros que usan XInput, el DualShock 4, el DualSense y el Switch Pro Controller. El DualShock 3 y los genéricos que admite la app de Python aún no están portados.
 - Los mandos de PlayStation y Switch se probaron con reportes generados y un DualShock 4 virtual, todavía no con mandos reales.
-- No oculta el mando real, así que algunos juegos ven dos.
+- Ocultar el mando real con HidHide se probó con un simulador de HidHide, todavía no con el de verdad.
 - Dos mandos del mismo modelo comparten perfil.
 - Hasta ahora se ha probado con un mando virtual, no con uno real.
 
