@@ -1,0 +1,76 @@
+namespace joystick_doctor.text
+
+@derive(Copy, Eq, Show) pub enum Lang { En, Es }
+
+@derive(Copy, Eq, Show)
+pub enum Key {
+    NoPad, ConnectPad, Lost, PlugBack, PadName, TwelveSeconds
+    KeepStill, FullCircles, FullTriggers, SecondsLeft
+    RunDiagnosis, RunAgain, Cancel, Score
+    RestAgain, NoChange, Deadzone, Recenter, ShortRange, ShortTrigger
+    LeftStick, RightStick, Triggers, Connection, MeasuringRate, ReadRate, Changes
+}
+
+pub const KEYS: [Key; 27] = [
+    .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
+    .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
+    .RunDiagnosis, .RunAgain, .Cancel, .Score
+    .RestAgain, .NoChange, .Deadzone, .Recenter, .ShortRange, .ShortTrigger
+    .LeftStick, .RightStick, .Triggers, .Connection, .MeasuringRate, .ReadRate, .Changes
+]
+
+priv fn both(k: Key) -> (str, str) {
+    match k {
+        .NoPad => ("No controller open", "Ningún mando abierto")
+        .ConnectPad => ("Connect one by USB or Bluetooth.", "Conecta uno por USB o Bluetooth.")
+        .Lost => ("The controller was disconnected", "El mando se desconectó")
+        .PlugBack => ("Plug it back in and it will open again.", "Vuelve a conectarlo y se abrirá de nuevo.")
+        .PadName => ("Xbox controller {value}", "Mando Xbox {value}")
+        .TwelveSeconds => ("The diagnosis takes 12 seconds.", "El diagnóstico dura 12 segundos.")
+        .KeepStill => ("Keep the pad still", "Mantén el mando quieto")
+        .FullCircles => ("Move both sticks in full circles", "Mueve ambos sticks en círculos completos")
+        .FullTriggers => ("Press LT and RT all the way", "Aprieta LT y RT a fondo")
+        .SecondsLeft => ("{value} s left", "Quedan {value} s")
+        .RunDiagnosis => ("Run diagnosis", "Ejecutar diagnóstico")
+        .RunAgain => ("Run it again", "Repetir diagnóstico")
+        .Cancel => ("Cancel", "Cancelar")
+        .Score => ("Score out of 100", "Puntaje sobre 100")
+        .RestAgain => ("Run the rest step again", "Repite el paso en reposo")
+        .NoChange => ("No changes needed", "No hace falta cambiar nada")
+        .Deadzone => ("Set {name} deadzone to {value}%", "Pon la zona muerta de {name} en {value}%")
+        .Recenter => ("Recenter {name} (offset {value})", "Recentra {name} (desvío {value})")
+        .ShortRange => ("{name} does not reach full throw ({value})", "{name} no llega al borde ({value})")
+        .ShortTrigger => ("{name} does not reach 100% ({value})", "{name} no llega al 100% ({value})")
+        .LeftStick => ("Left stick", "Stick izquierdo")
+        .RightStick => ("Right stick", "Stick derecho")
+        .Triggers => ("Triggers", "Gatillos")
+        .Connection => ("Connection", "Conexión")
+        .MeasuringRate => ("Measuring the read rate", "Midiendo la frecuencia de lectura")
+        .ReadRate => ("Read {value} times a second", "Se lee {value} veces por segundo")
+        .Changes => ("Changes received: {value}", "Cambios recibidos: {value}")
+    }
+}
+
+pub fn tr(l: Lang, k: Key) -> str {
+    let (en, es) = both(k)
+    if l == .Es { es } else { en }
+}
+
+/// `tr` with its `{value}` filled in.
+pub fn tr_value(l: Lang, k: Key, value: str) -> str { tr(l, k).replace("{value}", value) }
+
+pub fn instruction(l: Lang, phase: pad_core.Phase) -> str {
+    tr(l, match phase { .Rest => .KeepStill, .Range => .FullCircles, .Triggers => .FullTriggers })
+}
+
+pub fn advice(l: Lang, a: pad_core.Advice) -> str {
+    let (key, name, value) = match a {
+        .RestAgain => (Key.RestAgain, "", "")
+        .NoChange => (Key.NoChange, "", "")
+        .Deadzone { part, percent } => (Key.Deadzone, part.short(), "$percent")
+        .Recenter { part, offset } => (Key.Recenter, part.short(), pad_core.fixed(offset, 3))
+        .ShortRange { part, peak } => (Key.ShortRange, part.short(), pad_core.plain2(peak))
+        .ShortTrigger { part, peak } => (Key.ShortTrigger, part.short(), pad_core.plain2(peak))
+    }
+    tr_value(l, key, value).replace("{name}", name)
+}

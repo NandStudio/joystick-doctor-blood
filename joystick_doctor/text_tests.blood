@@ -1,0 +1,21 @@
+namespace joystick_doctor.text
+
+test "every text exists in both languages and keeps its placeholders" {
+    for k in KEYS {
+        let en = tr(.En, k)
+        let es = tr(.Es, k)
+        assert !en.is_empty()
+        assert !es.is_empty()
+        assert !en.contains("\u{2014}")
+        assert !es.contains("\u{2014}")
+        assert en.contains("{value}") == es.contains("{value}")
+        assert en.contains("{name}") == es.contains("{name}")
+    }
+}
+
+test "advice names the part and its number" {
+    let a = pad_core.Advice.Deadzone { part: .RightStick, percent: 14 }
+    assert advice(.En, a) == "Set RS deadzone to 14%"
+    assert advice(.Es, a) == "Pon la zona muerta de RS en 14%"
+    assert advice(.Es, .ShortTrigger { part: .LeftTrigger, peak: 0.7 }) == "LT no llega al 100% (0.70)"
+}

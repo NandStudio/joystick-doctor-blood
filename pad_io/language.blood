@@ -1,0 +1,10 @@
+namespace pad_io.language
+
+pub shareable extern service Language {
+    fn code() -> u32 = "jd_ui_language"
+}
+
+priv const SPANISH: u32 = 10
+
+/// Whether Windows itself is shown in Spanish.
+pub fn is_spanish() -> bool needs { Language } { Language.code() == SPANISH }

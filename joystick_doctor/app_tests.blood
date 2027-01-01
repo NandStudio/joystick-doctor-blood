@@ -1,9 +1,11 @@
 namespace joystick_doctor.app
 
-priv fn shown(d: joystick_doctor.screens.Diagnosis) -> str {
+priv fn shown(d: joystick_doctor.screens.Diagnosis) -> str { shown_in(.En, d) }
+
+priv fn shown_in(lang: joystick_doctor.text.Lang, d: joystick_doctor.screens.Diagnosis) -> str {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
-    let _ = w.step_with(App { diagnosis: d.clone() }, mut sh, ui.OutlineText {}, draw)
+    let _ = w.step_with(App { lang, diagnosis: d.clone() }, mut sh, ui.OutlineText {}, draw)
     std.text.from_utf8_lossy(w.slab.v.decl.bytes.view_of())
 }
 
@@ -55,4 +57,13 @@ test "a finished run shows its score and advice" {
     assert text.contains("Set LS deadzone to 14%")
     assert text.contains("Recenter LS (offset 0.053)")
     assert text.contains("Run it again")
+}
+
+test "the whole screen follows the language" {
+    let text = shown_in(.Es, joystick_doctor.screens.Diagnosis { now: open_pad() })
+    assert text.contains("Mando Xbox 1")
+    assert text.contains("Ejecutar diagnóstico")
+    assert text.contains("Stick izquierdo")
+    assert text.contains("Cambios recibidos: 12")
+    assert !text.contains("Triggers")
 }

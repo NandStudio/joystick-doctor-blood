@@ -37,9 +37,9 @@ priv fn stick<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: s
 }
 
 /// Both sticks: the circle each one moves in and its two numbers.
-pub fn sticks<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, s: pad_core.PadState) {
+pub fn sticks<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, key: str, s: pad_core.PadState) {
     v.row(key, ui.Box { style: v.style(p.card()), justify: .SpaceBetween }) { mut v =>
-        stick(mut v, p, "left", "Left stick", s.lx, s.ly)
-        stick(mut v, p, "right", "Right stick", s.rx, s.ry)
+        stick(mut v, p, "left", joystick_doctor.text.tr(l, .LeftStick), s.lx, s.ly)
+        stick(mut v, p, "right", joystick_doctor.text.tr(l, .RightStick), s.rx, s.ry)
     }
 }

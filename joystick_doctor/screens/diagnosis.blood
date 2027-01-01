@@ -21,33 +21,14 @@ pub fn Diagnosis.status(d: Diagnosis) -> Status {
     if d.phase is .Some(_) { .Reading } else { .Live }
 }
 
-priv fn instruction(phase: pad_core.Phase) -> str {
-    match phase {
-        .Rest => "Keep the pad still"
-        .Range => "Move both sticks in full circles"
-        .Triggers => "Press LT and RT all the way"
-    }
-}
-
-pub fn advice_text(a: pad_core.Advice) -> str {
-    match a {
-        .RestAgain => "Run the rest step again"
-        .NoChange => "No changes needed"
-        .Deadzone { part, percent } => "Set ${part.short()} deadzone to $percent%"
-        .Recenter { part, offset } => "Recenter ${part.short()} (offset ${pad_core.fixed(offset, 3)})"
-        .ShortRange { part, peak } => "${part.short()} does not reach full throw (${pad_core.plain2(peak)})"
-        .ShortTrigger { part, peak } => "${part.short()} does not reach 100% (${pad_core.plain2(peak)})"
-    }
-}
-
-priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, d: Diagnosis, send: DiagnosisMsg -> Msg) {
+priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, d: Diagnosis, send: DiagnosisMsg -> Msg) {
     let (title, detail) = match d.status() {
-        .Empty => ("No controller open", "Connect one by USB or Bluetooth.")
-        .Lost => ("The controller was disconnected", "Plug it back in and it will open again.")
-        .Live => ("Xbox controller ${d.now.slot + 1}", "The diagnosis takes 12 seconds.")
+        .Empty => (joystick_doctor.text.tr(l, .NoPad), joystick_doctor.text.tr(l, .ConnectPad))
+        .Lost => (joystick_doctor.text.tr(l, .Lost), joystick_doctor.text.tr(l, .PlugBack))
+        .Live => (joystick_doctor.text.tr_value(l, .PadName, "${d.now.slot + 1}"), joystick_doctor.text.tr(l, .TwelveSeconds))
         .Reading => (
-            if d.phase is .Some(phase) { instruction(phase) } else { "" },
-            "${pad_core.fixed((d.remaining_ns / 100000000).to_f32() / 10.0, 1)} s left"
+            if d.phase is .Some(phase) { joystick_doctor.text.instruction(l, phase) } else { "" },
+            joystick_doctor.text.tr_value(l, .SecondsLeft, pad_core.fixed((d.remaining_ns / 100000000).to_f32() / 10.0, 1))
         )
     }
     v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: GAP, justify: .SpaceBetween }) { mut v =>
@@ -58,49 +39,49 @@ priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, d: Di
         let primary = v.style(p.primary())
         match d.status() {
             .Live => {
-                let label = if d.result is .Some(_) { "Run it again" } else { "Run diagnosis" }
+                let label = if d.result is .Some(_) { joystick_doctor.text.tr(l, .RunAgain) } else { joystick_doctor.text.tr(l, .RunDiagnosis) }
                 v.button_styled("start", label, primary, send(.Start))
             }
-            .Reading => v.button_styled("cancel", "Cancel", primary, send(.Cancel))
+            .Reading => v.button_styled("cancel", joystick_doctor.text.tr(l, .Cancel), primary, send(.Cancel))
             _ => ()
         }
     }
 }
 
-priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, r: pad_core.Diagnosis) {
+priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, r: pad_core.Diagnosis) {
     v.col("result", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
-        v.text("label", "Score out of 100", v.style(p.small()))
+        v.text("label", joystick_doctor.text.tr(l, .Score), v.style(p.small()))
         v.text("score", "${r.score}", v.style(p.big()))
         for i in 0..r.advice.len() {
-            v.text("advice$i", advice_text(r.advice[i]), v.style(p.body()))
+            v.text("advice$i", joystick_doctor.text.advice(l, r.advice[i]), v.style(p.body()))
         }
     }
 }
 
-priv fn link_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, now: joystick_doctor.session.Snapshot) {
+priv fn link_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.session.Snapshot) {
     v.col("link", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
-        v.text("label", "Connection", v.style(p.small()))
-        let rate = if now.rate_hz == 0 { "Measuring the read rate" } else { "Read ${now.rate_hz} times a second" }
+        v.text("label", joystick_doctor.text.tr(l, .Connection), v.style(p.small()))
+        let rate = if now.rate_hz == 0 { joystick_doctor.text.tr(l, .MeasuringRate) } else { joystick_doctor.text.tr_value(l, .ReadRate, "${now.rate_hz}") }
         v.text("rate", rate, v.style(p.body()))
-        v.text("packets", "${now.packets} changes received", v.style(p.body()))
+        v.text("packets", joystick_doctor.text.tr_value(l, .Changes, "${now.packets}"), v.style(p.body()))
     }
 }
 
-pub fn diagnosis<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, d: Diagnosis, send: DiagnosisMsg -> Msg) {
+pub fn diagnosis<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, d: Diagnosis, send: DiagnosisMsg -> Msg) {
     let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
     let room_w = v.width() - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
     let room_h = v.height() - 2.0 * PAGE_PAD - HEADER_HEIGHT
     v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
-        header(mut v, p, d, send)
+        header(mut v, p, l, d, send)
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
             v.col("pad", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
                 joystick_doctor.widgets.pad(mut v, p, "live", d.now.state, room_w, room_h)
             }
             v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill, gap: 14.0 }) { mut v =>
-                if d.result is .Some(r) { result_card(mut v, p, r) }
-                joystick_doctor.widgets.sticks(mut v, p, "sticks", d.now.state)
-                joystick_doctor.widgets.triggers(mut v, p, "triggers", d.now.state)
-                if d.now.connected { link_card(mut v, p, d.now) }
+                if d.result is .Some(r) { result_card(mut v, p, l, r) }
+                joystick_doctor.widgets.sticks(mut v, p, l, "sticks", d.now.state)
+                joystick_doctor.widgets.triggers(mut v, p, l, "triggers", d.now.state)
+                if d.now.connected { link_card(mut v, p, l, d.now) }
             }
         }
     }
