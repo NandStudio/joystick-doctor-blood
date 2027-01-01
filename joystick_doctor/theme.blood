@@ -15,3 +15,14 @@ pub fn number() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { si
 pub fn card() -> ui.Style {
     ui.Style { bg: .Some(surface()), radius: 28.0, pad: ui.Insets.all(16.0) }
 }
+pub fn small() -> ui.Style { ui.Style { color: .Some(muted()), font: ui.Font { size_pt: 12.0 } } }
+pub fn big() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 32.0, tabular_digits: true } } }
+pub fn body() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 15.0 } } }
+
+/// The one filled button of a screen.
+pub fn primary() -> ui.Style {
+    ui.Style {
+        bg: .Some(ink()), hover_bg: .Some(ui.Color.from_rgb(0x424242, 1.0)), pressed_bg: .Some(ui.Color.from_rgb(0x5d5d5d, 1.0))
+        color: .Some(paper()), radius: 16.0, pad: ui.Insets.xy(18.0, 11.0), font: ui.Font { size_pt: 14.0 }
+    }
+}

@@ -13,6 +13,10 @@ pub struct Snapshot {
     pub gap_ns: u64 = 0
     pub slot: u32 = ANY_SLOT
     pub connected: bool = false
+    /// A pad was open and left.
+    pub lost: bool = false
+    /// Readings in the last second.
+    pub rate_hz: u32 = 0
 }
 
 /// How the window steers the reader thread.
@@ -36,12 +40,16 @@ priv fn pick_slot(wanted: u32) -> u32 needs { pad_io.xinput.XInput } {
 }
 
 /// Reads until `Control.stop` is called.
-pub fn read_loop(latest: std.sync.Mutex<Snapshot>, control: Control) needs { pad_io.xinput.XInput, pad_io.timer.Timer } fails { pad_io.timer.TimerError } {
+pub fn read_loop(
+    latest: std.sync.Mutex<Snapshot>, run: std.sync.Mutex<pad_core.DiagnoseRun>, control: Control
+) needs { pad_io.xinput.XInput, pad_io.timer.Timer } fails { pad_io.timer.TimerError } {
     let pacer = pad_io.timer.open(READ_HZ)?
     let slot = ANY_SLOT
     let packet: u32 = 0
     let last_ns: u64 = 0
     let idle: u32 = 0
+    let reads: u32 = 0
+    let second_ns: u64 = 0
     while !control.stopping.load(.Acquire) {
         pacer.wait()
         // Asking Windows about an empty slot is slow, so look for a pad twice a second.
@@ -50,6 +58,9 @@ pub fn read_loop(latest: std.sync.Mutex<Snapshot>, control: Control) needs { pad
         if slot == ANY_SLOT { continue }
         let now = std.perf.now_ns()
         if pad_io.xinput.poll(slot, now) is .Some(r) {
+            reads += 1
+            let rate: Option<u32> = if now - second_ns >= 1000000000 { .Some(reads) } else { .None }
+            if rate is .Some(_) { reads = 0; second_ns = now }
             latest.with { mut v =>
                 if !v.connected || r.packet != packet {
                     v.gap_ns = if v.connected && last_ns != 0 { now - last_ns } else { 0 }
@@ -59,10 +70,14 @@ pub fn read_loop(latest: std.sync.Mutex<Snapshot>, control: Control) needs { pad
                 v.state = r.state
                 v.slot = slot
                 v.connected = true
+                v.lost = false
+                if rate is .Some(hz) { v.rate_hz = if hz > 1 { hz } else { 0 } }
             }
+            run.with { mut v => v.feed(r.state) }
             packet = r.packet
         } else {
-            latest.with { mut v => v = Snapshot { packets: v.packets } }
+            latest.with { mut v => v = Snapshot { packets: v.packets, lost: true } }
+            run.with { mut v => v.cancel() }
             slot = ANY_SLOT
             last_ns = 0
             idle = 1

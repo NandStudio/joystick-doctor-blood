@@ -1,22 +1,58 @@
 namespace joystick_doctor.app
 
-priv fn shown(a: App) -> str {
+priv fn shown(d: joystick_doctor.screens.Diagnosis) -> str {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
-    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    let _ = w.step_with(App { diagnosis: d.clone() }, mut sh, ui.OutlineText {}, draw)
     std.text.from_utf8_lossy(w.slab.v.decl.bytes.view_of())
 }
 
-test "without a controller the window says so" {
-    assert shown(App {}).contains("No controller open")
+priv fn open_pad() -> joystick_doctor.session.Snapshot {
+    joystick_doctor.session.Snapshot {
+        connected: true, slot: 0, rate_hz: 250, packets: 12, state: pad_core.PadState { lx: 0.5, ly: -0.25 }
+    }
 }
 
-test "the window shows the live state" {
-    let now = joystick_doctor.session.Snapshot {
-        connected: true, slot: 0, state: pad_core.PadState { lx: 0.5, ly: -0.25 }
-    }
-    let text = shown(App { now })
+test "without a controller the window asks for one" {
+    let text = shown(joystick_doctor.screens.Diagnosis {})
+    assert text.contains("No controller open")
+    assert text.contains("Connect one by USB or Bluetooth.")
+    assert !text.contains("Run diagnosis")
+}
+
+test "with a controller the window shows it live and offers the diagnosis" {
+    let text = shown(joystick_doctor.screens.Diagnosis { now: open_pad() })
     assert text.contains("Xbox controller 1")
-    assert text.contains("LS +0.50,-0.25")
+    assert text.contains("+0.50, -0.25")
+    assert text.contains("Read 250 times a second")
+    assert text.contains("Run diagnosis")
+}
+
+test "during a run the window says what to do and can cancel" {
+    let text = shown(joystick_doctor.screens.Diagnosis {
+        now: open_pad(), phase: .Some(.Range), remaining_ns: 3460000000
+    })
+    assert text.contains("Move both sticks in full circles")
+    assert text.contains("3.4 s left")
+    assert text.contains("Cancel")
+    assert !text.contains("Run diagnosis")
+}
+
+test "a lost controller is not the same as none" {
+    let now = joystick_doctor.session.Snapshot { lost: true }
+    let text = shown(joystick_doctor.screens.Diagnosis { now })
+    assert text.contains("The controller was disconnected")
+    assert text.contains("Plug it back in")
     assert !text.contains("No controller open")
+}
+
+test "a finished run shows its score and advice" {
+    let result = pad_core.Diagnosis {
+        score: 71, scores: [], advice: [.Deadzone { part: .LeftStick, percent: 14 }, .Recenter { part: .LeftStick, offset: 0.0526 }]
+    }
+    let text = shown(joystick_doctor.screens.Diagnosis { now: open_pad(), result: .Some(result) })
+    assert text.contains("71")
+    assert text.contains("Set LS deadzone to 14%")
+    assert text.contains("Recenter LS (offset 0.053)")
+    assert text.contains("Run it again")
 }

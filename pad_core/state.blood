@@ -55,21 +55,26 @@ pub fn PadState.set(mut s: PadState, b: Button, on: bool) {
     }
 }
 
-priv fn hundredths(x: f32) -> str {
-    let n = std.f32.round(std.f32.abs(x) * 100.0).to_u64()
-    let rest = n % 100
-    let pad = if rest < 10 { "0" } else { "" }
-    "${n / 100}.$pad$rest"
+/// `x` without its sign, with exactly `digits` decimals.
+pub fn fixed(x: f32, digits: u32) -> str {
+    let scale: u64 = 1
+    for _ in 0..digits { scale *= 10 }
+    let n = std.f64.round(std.f64.abs(x.to_f64()) * scale.to_f64()).to_u64()
+    let rest = "${n % scale}"
+    let out = "${n / scale}."
+    for _ in rest.len()..digits.to_u64() { out.push("0") }
+    out.push(rest)
+    out
 }
 
 /// `x` with two decimals and always a sign.
 pub fn signed2(x: f32) -> str {
     let sign = if std.f32.signum(x) < 0.0 { "-" } else { "+" }
-    "$sign${hundredths(x)}"
+    "$sign${fixed(x, 2)}"
 }
 
 /// `x` with two decimals, for values that are never negative.
-pub fn plain2(x: f32) -> str { hundredths(x) }
+pub fn plain2(x: f32) -> str { fixed(x, 2) }
 
 priv fn names(s: PadState, pairs: [(Button, str)], gap: str) -> str {
     let out = ""

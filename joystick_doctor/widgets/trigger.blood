@@ -25,7 +25,7 @@ priv fn trigger<Msg>(mut v: ui.View<Msg>, name: str, amount: f32) {
 
 pub fn triggers<Msg>(mut v: ui.View<Msg>, key: str, s: pad_core.PadState) {
     v.col(key, ui.Box { style: v.style(joystick_doctor.theme.card()), gap: 10.0 }) { mut v =>
-        v.text("name", "Triggers", v.style(joystick_doctor.theme.heading()))
+        v.text("name", "Triggers", v.style(joystick_doctor.theme.small()))
         trigger(mut v, "LT", s.lt)
         trigger(mut v, "RT", s.rt)
     }
