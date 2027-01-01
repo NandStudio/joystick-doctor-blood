@@ -1,0 +1,40 @@
+namespace pad_core
+
+test "a profile written by the Python app survives a round trip" {
+    provide { std.sys.SystemFs } {
+        let p = Profile.decode(pad_core.fixture.read("profile")?)?
+        assert p.key.name() == "xinput_046d_c21d"
+        assert p.cal.left == StickCal { inner: 0.12, outer: 0.95, center_x: 0.03, center_y: -0.02, curve: 1.8, invert_y: true }
+        assert p.cal.lt == TriggerCal { inner: 0.1, outer: 0.9, curve: 0.55 }
+        assert p.rules.len() == 2
+        assert p.rules[0] == RemapRule { sources: Button.A.bit() | Button.Lb.bit(), dest: .DpadUp, toggle_hold: .Some(.Back) }
+        assert p.rules[1] == RemapRule { sources: Button.Rt.bit(), dest: .Guide }
+        assert p.measured_at == "2027-01-01 10:30"
+        assert p.summary == "LS +0.03,-0.02"
+        let again = Profile.decode(p.encode())?
+        assert again.key == p.key
+        assert again.cal == p.cal
+        assert again.rules == p.rules
+        assert again.measured_at == p.measured_at
+        assert again.summary == p.summary
+    }
+}
+
+test "numbers out of range are brought back and unknown rules are dropped" {
+    let text = "{\"calibration\":{\"left\":{\"inner\":7,\"outer\":-3,\"center_x\":9,\"curve\":99}},\"remap\":[{\"sources\":[\"a\"],\"dest\":\"turbo\"},{\"sources\":[],\"dest\":\"b\"},{\"sources\":[\"a\"],\"dest\":\"b\"}]}"
+    let p = Profile.decode(text)?
+    assert p.cal.left.inner == 0.95
+    assert p.cal.left.outer > p.cal.left.inner
+    assert p.cal.left.outer <= 1.0
+    assert p.cal.left.center_x == 1.0
+    assert p.cal.left.curve == 4.0
+    assert p.cal.right == StickCal {}
+    assert p.rules.len() == 1
+}
+
+test "a broken file is an error and not an empty profile" {
+    for text in ["", "{", "[]", "{\"calibration\":5}", "{\"calibration\":{\"left\":{\"inner\":\"x\"}}}"] {
+        let bad = try { let _ = Profile.decode(text)?; false } catch { BadProfile { .. } => true }
+        assert bad
+    }
+}

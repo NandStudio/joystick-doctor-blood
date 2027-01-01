@@ -1,0 +1,54 @@
+{
+  "vendor_id": 1133,
+  "product_id": 49693,
+  "backend": "xinput",
+  "calibration": {
+    "left": {
+      "inner": 0.12,
+      "outer": 0.95,
+      "center_x": 0.03,
+      "center_y": -0.02,
+      "curve": 1.8,
+      "invert_x": false,
+      "invert_y": true
+    },
+    "right": {
+      "inner": 0.1,
+      "outer": 0.98,
+      "center_x": 0.0,
+      "center_y": 0.0,
+      "curve": 1.0,
+      "invert_x": false,
+      "invert_y": false
+    },
+    "lt": {
+      "inner": 0.1,
+      "outer": 0.9,
+      "curve": 0.55
+    },
+    "rt": {
+      "inner": 0.04,
+      "outer": 0.98,
+      "curve": 1.0
+    }
+  },
+  "remap": [
+    {
+      "sources": [
+        "a",
+        "lb"
+      ],
+      "dest": "dpad_up",
+      "toggle_hold": "back"
+    },
+    {
+      "sources": [
+        "rt"
+      ],
+      "dest": "guide",
+      "toggle_hold": null
+    }
+  ],
+  "measured_at": "2027-01-01 10:30",
+  "summary": "LS +0.03,-0.02"
+}

@@ -9,6 +9,7 @@ import math
 import random
 import struct
 import sys
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -24,16 +25,16 @@ def f32(x):
 
 def load(path):
     sys.path.insert(0, str(path))
-    from engine import diagnose, guided, pipeline, remap, state
+    from engine import diagnose, guided, pipeline, profiles, remap, state
 
     # Version 0.2.3 calls this method in the rest step but never defines it.
     if not hasattr(guided.GuidedSession, "_rest_stats"):
         guided.GuidedSession._rest_stats = lambda self, window: self._rest_stats_axis(window, "lx", "ly")
-    return diagnose, guided, pipeline, remap, state
+    return diagnose, guided, pipeline, profiles, remap, state
 
 
 def main(source, out):
-    diagnose, guided, pipeline, remap, state = load(source)
+    diagnose, guided, pipeline, profiles, remap, state = load(source)
     digital = [name for name in remap.BUTTONS if name not in ("lt", "rt")]
     rng = random.Random(SEED)
 
@@ -221,6 +222,19 @@ def main(source, out):
     ):
         lines = ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases)
         (out / f"{name}.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")
+
+    # One profile exactly as the Python app saves it.
+    with tempfile.TemporaryDirectory() as folder:
+        profiles._DIR = Path(folder)
+        cal = pipeline.Calibration(
+            pipeline.StickCal(0.12, 0.95, 0.03, -0.02, 1.8, False, True), pipeline.StickCal(),
+            pipeline.TriggerCal(0.1, 0.9, 0.55), pipeline.TriggerCal(),
+        )
+        rules = [remap.RemapRule(("a", "lb"), "dpad_up", "back"), remap.RemapRule(("rt",), "guide")]
+        pad_id = state.DeviceIdentity(0x046D, 0xC21D, "xinput", "xinput:0", "Pad")
+        saved = profiles.save_profile(pad_id, cal, rules, {"at": "2027-01-01 10:30", "summary": "LS +0.03,-0.02"})
+        text = saved.read_text(encoding="utf-8")
+    (out / "profile.json").write_text(text + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,119 @@
+namespace pad_core
+
+/// Which controller a profile belongs to.
+@derive(Eq)
+pub struct ProfileKey { pub backend: str = "", pub vendor: u32 = 0, pub product: u32 = 0 }
+
+priv fn hex4(x: u32) -> str { std.enc.hex_str([(x >> 8 & 0xFF).to_u8(), (x & 0xFF).to_u8()]) }
+
+/// The file name the Python app uses, without the extension.
+pub fn ProfileKey.name(k: ProfileKey) -> str { "${k.backend}_${hex4(k.vendor)}_${hex4(k.product)}" }
+
+pub struct Profile {
+    pub key: ProfileKey = ProfileKey {}
+    pub cal: Calibration = Calibration {}
+    pub rules: Vec<RemapRule> = []
+    /// When the guided calibration was finished. Empty when it never was.
+    pub measured_at: str = ""
+    pub summary: str = ""
+}
+
+@derive(Copy) pub struct BadProfile {}
+
+@derive(std.Json) priv struct StickJson {
+    inner: f32 = 0.10, outer: f32 = 0.98, center_x: f32 = 0.0, center_y: f32 = 0.0, curve: f32 = 1.0
+    invert_x: bool = false, invert_y: bool = false
+}
+@derive(std.Json) priv struct TriggerJson { inner: f32 = 0.04, outer: f32 = 0.98, curve: f32 = 1.0 }
+@derive(std.Json) priv struct CalJson {
+    left: StickJson = StickJson {}, right: StickJson = StickJson {}, lt: TriggerJson = TriggerJson {}, rt: TriggerJson = TriggerJson {}
+}
+@derive(std.Json) priv struct RuleJson { sources: Vec<str> = [], dest: str = "", toggle_hold: Option<str> = .None }
+@derive(std.Json) priv struct ProfileJson {
+    vendor_id: u32 = 0, product_id: u32 = 0, backend: str = "", calibration: CalJson = CalJson {}, remap: Vec<RuleJson> = []
+    measured_at: str = "", summary: str = ""
+}
+
+priv const NAMES: [str; 17] = [
+    "a", "b", "x", "y", "lb", "rb", "ls", "rs", "back", "start", "guide"
+    "dpad_up", "dpad_down", "dpad_left", "dpad_right", "lt", "rt"
+]
+
+priv fn button_named(name: str) -> Option<Button> {
+    for i in 0..NAMES.len() { if NAMES[i] == name { return .Some(BUTTONS[i]) } }
+    .None
+}
+
+priv fn name_of(b: Button) -> str {
+    for i in 0..NAMES.len() { if BUTTONS[i] == b { return NAMES[i].clone() } }
+    ""
+}
+
+priv fn inner_in(x: f32) -> f32 { std.f32.clamp(x, 0.0, 0.95) }
+priv fn outer_in(x: f32, inner: f32) -> f32 { std.f32.clamp(x, inner_in(inner) + 0.01, 1.0) }
+priv fn curve_in(x: f32) -> f32 { std.f32.clamp(x, 0.2, 4.0) }
+
+priv fn stick_from(j: StickJson) -> StickCal {
+    StickCal {
+        inner: inner_in(j.inner), outer: outer_in(j.outer, j.inner), curve: curve_in(j.curve)
+        center_x: std.f32.clamp(j.center_x, -1.0, 1.0), center_y: std.f32.clamp(j.center_y, -1.0, 1.0)
+        invert_x: j.invert_x, invert_y: j.invert_y
+    }
+}
+
+priv fn stick_json(c: StickCal) -> StickJson {
+    StickJson {
+        inner: c.inner, outer: c.outer, center_x: c.center_x, center_y: c.center_y, curve: c.curve
+        invert_x: c.invert_x, invert_y: c.invert_y
+    }
+}
+
+priv fn trigger_from(j: TriggerJson) -> TriggerCal {
+    TriggerCal { inner: inner_in(j.inner), outer: outer_in(j.outer, j.inner), curve: curve_in(j.curve) }
+}
+
+priv fn trigger_json(c: TriggerCal) -> TriggerJson { TriggerJson { inner: c.inner, outer: c.outer, curve: c.curve } }
+
+/// A rule that names a button this version does not know is left out.
+priv fn rule_from(j: RuleJson) -> Option<RemapRule> {
+    let .Some(dest) = button_named(j.dest) else { return .None }
+    let sources: u32 = 0
+    for s in j.sources {
+        let .Some(b) = button_named(s) else { return .None }
+        sources |= b.bit()
+    }
+    if sources == 0 { return .None }
+    let .Some(hold) = j.toggle_hold else { return .Some(RemapRule { sources, dest }) }
+    let .Some(b) = button_named(hold) else { return .None }
+    .Some(RemapRule { sources, dest, toggle_hold: .Some(b) })
+}
+
+pub fn Profile.decode(text: str) -> Profile fails { BadProfile } {
+    let j = try { std.json.decode<ProfileJson>(text)? } catch { _ => fail BadProfile {} }
+    let rules: Vec<RemapRule> = []
+    for r in j.remap { if rule_from(r) is .Some(rule) { if rules.len() < MAX_RULES { rules.push(rule) } } }
+    Profile {
+        key: ProfileKey { backend: j.backend.clone(), vendor: j.vendor_id, product: j.product_id }
+        cal: Calibration {
+            left: stick_from(j.calibration.left), right: stick_from(j.calibration.right)
+            lt: trigger_from(j.calibration.lt), rt: trigger_from(j.calibration.rt)
+        }
+        rules, measured_at: j.measured_at.clone(), summary: j.summary.clone()
+    }
+}
+
+pub fn Profile.encode(p: Profile) -> str {
+    let remap: Vec<RuleJson> = []
+    for r in p.rules {
+        let sources: Vec<str> = []
+        for b in BUTTONS { if r.sources & b.bit() != 0 { sources.push(name_of(b)) } }
+        remap.push(RuleJson { sources, dest: name_of(r.dest), toggle_hold: if r.toggle_hold is .Some(h) { .Some(name_of(h)) } else { .None } })
+    }
+    std.json.encode_pretty(ProfileJson {
+        vendor_id: p.key.vendor, product_id: p.key.product, backend: p.key.backend.clone()
+        calibration: CalJson {
+            left: stick_json(p.cal.left), right: stick_json(p.cal.right), lt: trigger_json(p.cal.lt), rt: trigger_json(p.cal.rt)
+        }
+        remap, measured_at: p.measured_at.clone(), summary: p.summary.clone()
+    })
+}
