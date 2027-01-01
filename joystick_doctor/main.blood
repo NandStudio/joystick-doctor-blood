@@ -60,11 +60,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, std.sys.SystemFs, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0
         }
+        pad_io.smoothing.Smoothing.use_gray()
         if open_window(if pad_io.language.is_spanish() { .Es } else { .En }, font_folder(), app_folder(OWN_FOLDER) ?? "", app_folder("joystick-doctor") ?? "") { 0 } else { 1 }
     }
 }

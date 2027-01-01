@@ -1,0 +1,6 @@
+namespace pad_io.smoothing
+
+pub shareable extern service Smoothing {
+    /// Smooths text in gray instead of in color, which saves about 33 MB. Call it before the window opens.
+    fn use_gray() -> () = "jd_smooth_in_gray"
+}
