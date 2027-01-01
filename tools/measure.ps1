@@ -74,9 +74,9 @@ function Start-Timed($Exe) {
     @{ process = $p; ms = $ms }
 }
 
-# The same window for both.
+# The same window for both, above the rest: Windows slows the timer of an app whose window is covered.
 function Set-Size($Id) {
-    foreach ($one in Get-Tree $Id) { $h = (Get-Process -Id $one -ErrorAction SilentlyContinue).MainWindowHandle; if ($h) { [void][Jd.Win]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1280, 800, 0x16) } }
+    foreach ($one in Get-Tree $Id) { $h = (Get-Process -Id $one -ErrorAction SilentlyContinue).MainWindowHandle; if ($h) { [void][Jd.Win]::SetWindowPos($h, [IntPtr](-1), 0, 0, 1280, 800, 0x12) } }
 }
 
 function Close-App($Id) {
