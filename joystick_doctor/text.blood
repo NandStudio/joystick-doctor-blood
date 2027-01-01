@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs
 }
 
-pub const KEYS: [Key; 177] = [
+pub const KEYS: [Key; 190] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 177] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -232,6 +232,19 @@ priv fn both(k: Key) -> (str, str) {
         .SetupNotTrusted => ("The installer was not opened because Windows does not trust its signature.", "No se abrió el instalador porque Windows no confía en su firma.")
         .SetupFailed => ("The installation could not be completed.", "No se pudo completar la instalación.")
         .Ps3Purpose => ("Gives the DualShock 3 a driver made for it, over USB and Bluetooth. Without it, games need the virtual controller and Bluetooth does not work.", "Le da al DualShock 3 un driver hecho para él, por USB y por Bluetooth. Sin él, los juegos necesitan el mando virtual y Bluetooth no funciona.")
+        .Ps3Mode => ("DsHidMini mode", "Modo de DsHidMini")
+        .Ps3ModeWhat => ("The mode decides how the DualShock 3 is presented to Windows. Windows asks for permission to change it.", "El modo decide cómo se presenta el DualShock 3 ante Windows. Para cambiarlo, Windows pide permiso.")
+        .SaveMode => ("Save mode", "Guardar modo")
+        .Ps3Replug => ("Saved. Unplug the DualShock 3 and plug it back in. On Bluetooth, turn it off and press the PS button.", "Guardado. Desconecta el DualShock 3 y vuelve a conectarlo. Por Bluetooth, apágalo y pulsa el botón PS.")
+        .Ps3ModeDenied => ("The mode did not change because Windows was not given permission.", "El modo no cambió porque no se dio permiso a Windows.")
+        .Ps3ModeFailed => ("The mode could not be saved.", "No se pudo guardar el modo.")
+        .ModeSdf => ("one device with pressure, for old versions of PCSX2", "un dispositivo con presión, para versiones viejas de PCSX2")
+        .ModeGpj => ("gamepad and joystick over DirectInput", "mando y joystick por DirectInput")
+        .ModeSxs => ("L2 and R2 are separate", "L2 y R2 separados")
+        .ModeDs4 => ("presented as a DualShock 4", "se presenta como un DualShock 4")
+        .ModeXinput => ("like an Xbox controller", "como un mando de Xbox")
+        .ModeCgp => ("DirectInput gamepad without pressure", "mando DirectInput sin presión")
+        .ModeCgs => ("gamepad with motion sensors", "mando con sensores de movimiento")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

@@ -3,6 +3,7 @@ namespace joystick_doctor.screens
 @derive(Copy, Eq) pub enum SystemMsg { Turn { on: bool }, Number { board: pad_core.Board }, Download { driver: pad_io.drivers.Driver }
     /// Shows what installing a driver does, and only then does it.
     Ask { driver: pad_io.drivers.Driver }, Install { driver: pad_io.drivers.Driver }, Cancel
+    Pick { index: u64 }, SaveMode
 }
 
 /// The drivers and the virtual controller as the window shows them.
@@ -15,6 +16,10 @@ pub struct System {
     pub hiding: joystick_doctor.hidhide.Hiding = .None
     /// The DualShock 3 being read has no driver of its own.
     pub ps3: bool = false
+    /// DsHidMini is installed, and the mode it uses.
+    pub mini: bool = false
+    pub mode: u64 = 4
+    pub picked: Option<u64> = .None
     pub asking: Option<pad_io.drivers.Driver> = .None
     pub job: joystick_doctor.setup.Job = .None
     pub stage: joystick_doctor.setup.Stage = .Idle
@@ -103,6 +108,29 @@ priv fn board_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l
     }
 }
 
+priv const MODE_TEXTS: [joystick_doctor.text.Key; 7] = [.ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs]
+
+priv fn mode_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, s: System, send: SystemMsg -> Msg) {
+    v.col("mode", ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
+        v.text("name", joystick_doctor.text.tr(l, .Ps3Mode), v.style(p.strong()))
+        v.text("what", joystick_doctor.text.tr(l, .Ps3ModeWhat), v.style(p.quiet()))
+        let chosen = s.picked ?? s.mode
+        for i in 0..MODE_TEXTS.len() {
+            let name = "${joystick_doctor.dshidmini.MODES[i]}: ${joystick_doctor.text.tr(l, MODE_TEXTS[i])}"
+            joystick_doctor.widgets.choice(mut v, p, "mode$i", name, i == chosen, send(.Pick { index: i }))
+        }
+        if s.job is .Mode { .. } {
+            let k: Option<joystick_doctor.text.Key> = match s.stage {
+                .Done => .Some(.Ps3Replug), .Cancelled => .Some(.Ps3ModeDenied), .Failed => .Some(.Ps3ModeFailed), _ => .None
+            }
+            if k is .Some(k) { v.text("stage", joystick_doctor.text.tr(l, k), v.style(p.body())); v.describe_live_polite() }
+        }
+        if chosen != s.mode && !s.stage.busy() {
+            v.row("save", ui.Box {}) { mut v => joystick_doctor.widgets.on_card(mut v, p, "save", joystick_doctor.text.tr(l, .SaveMode), send(.SaveMode)) }
+        }
+    }
+}
+
 pub fn system<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, s: System
     now: joystick_doctor.session.Snapshot, send: SystemMsg -> Msg
@@ -135,6 +163,7 @@ pub fn system<Msg>(
             driver_card(mut v, p, l, .ViGEmBus, s.bus, s, send)
             driver_card(mut v, p, l, .HidHide, s.hide, s, send)
             if s.ps3 || s.job == (joystick_doctor.setup.Job.Install { driver: .DsHidMini }) { driver_card(mut v, p, l, .DsHidMini, !s.ps3, s, send) }
+            if s.mini { mode_card(mut v, p, l, s, send) }
         }
     }
 }

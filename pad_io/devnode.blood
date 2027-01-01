@@ -7,6 +7,13 @@ pub shareable extern service Devnode {
     fn mode(name: [u8]) -> u32 = "jd_node_mode"
 }
 
+/// The mode of DsHidMini for the DualShock 3 behind the device that Windows knows by `name`, from 1 to 7, or 0.
+pub fn ps3_mode(name: str) -> u32 needs { Devnode } {
+    let above = parents(name)
+    above.push(name.clone())
+    if sony_node(above) is .Some(node) { Devnode.mode(std.bytes.of_str(node)) } else { 0 }
+}
+
 /// Who is behind a device that says it is an Xbox One controller.
 @derive(Eq)
 pub enum Mask {

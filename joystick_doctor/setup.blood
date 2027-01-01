@@ -1,7 +1,7 @@
 namespace joystick_doctor.setup
 
 @derive(Copy, Eq)
-pub enum Job { None, Install { driver: pad_io.drivers.Driver } }
+pub enum Job { None, Install { driver: pad_io.drivers.Driver }, Mode { index: u64 } }
 
 @derive(Copy, Eq, Show)
 pub enum Stage {
@@ -103,6 +103,19 @@ priv fn fetch_and_run(
 /// What the code of a finished installer means.
 pub fn ending(code: u32) -> Stage { match code { 0 => .Done, 3010 | 1641 => .Restart, 1602 | 1223 => .Cancelled, _ => .Failed } }
 
+/// Starts this same program as administrator to change the mode of DsHidMini.
+priv fn change_mode(index: u64, control: joystick_doctor.session.Control, mut pacer: pad_io.timer.Pacer) -> Stage needs { pad_io.setup.Setup, pad_io.timer.Timer, std.sys.Process } {
+    let path = try { std.sys.Process.self_path()? } catch { std.sys.IoError { .. } => return .Failed }
+    let .Some(h) = pad_io.setup.hold(path) else { return .Failed }
+    defer h.close()
+    match h.start("${joystick_doctor.dshidmini.ORDER} ${joystick_doctor.dshidmini.MODES[index]}") { .Cancelled => return .Cancelled, .Failed => return .Failed, .Yes => { } }
+    while !control.stopped() {
+        if h.ended() is .Some(code) { return if code == 0 { .Done } else { .Failed } }
+        pacer.wait()
+    }
+    .Running
+}
+
 /// Starts an installer only if the expected company signed it, and waits for it.
 pub fn run_signed(path: str, signer: str, tell: Stage -> (), wanted: || -> bool, pause: || -> ()) -> Stage needs { pad_io.setup.Setup } {
     let .Some(h) = pad_io.setup.hold(path) else { return .Failed }
@@ -127,7 +140,7 @@ priv const LOOKS_HZ: u32 = 5
 
 /// Does what the window asks, one thing at a time, until `Control.stop` is called.
 pub fn setup_loop(setup: std.sync.Mutex<Setup>, folder: str, control: joystick_doctor.session.Control) needs {
-    std.sys.Fs, pad_io.download.Download, pad_io.setup.Setup, pad_io.timer.Timer
+    std.sys.Fs, std.sys.Process, pad_io.download.Download, pad_io.setup.Setup, pad_io.timer.Timer
 } fails { pad_io.timer.TimerError } {
     // An installer that outlived the last window may have left its file.
     if !folder.is_empty() { std.sys.Fs.remove_tree("$folder\\setup") ?? () }
@@ -137,6 +150,7 @@ pub fn setup_loop(setup: std.sync.Mutex<Setup>, folder: str, control: joystick_d
         let job = setup.with { mut s => if s.asked { s.asked = false; s.job } else { Job.None } }
         let end: Stage = match job {
             .None => continue
+            .Mode { index } => if index < joystick_doctor.dshidmini.MODES.len() { change_mode(index, control, mut pacer) } else { .Failed }
             .Install { driver } => install(driver, folder, { url, most => fetch(url, most, control) }, { s => tell(setup, s) }, { path =>
                 run_signed(path, SIGNER, { s => tell(setup, s) }, || !control.stopped(), || pacer.wait())
             })

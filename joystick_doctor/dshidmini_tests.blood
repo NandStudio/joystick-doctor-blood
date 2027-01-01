@@ -1,0 +1,30 @@
+namespace joystick_doctor.dshidmini
+
+test "an unknown mode ends with an error and writes nothing" {
+    provide { std.sys.MemFs } {
+        for name in ["", "xinput", "SXS ", "../SXS"] { assert set_mode("root", name) == 2 }
+        assert !std.sys.Fs.exists("root\\DsHidMini\\DsHidMini.json")?
+    }
+}
+
+test "the mode changes and the rest of the settings stay" {
+    provide { std.sys.MemFs } {
+        assert configured("root") == 4
+        assert set_mode("root", "SXS") == 0
+        assert configured("root") == 2
+        let old = "{\"$$schema\":\"x\",\"Global\":{\"DevicePairingMode\":\"Auto\",\"HidDeviceMode\":\"SDF\",\"SDF\":{\"PressureExposureMode\":1.50}},\"Devices\":[{\"DeviceAddress\":\"00\"}]}"
+        let .Some(new) = with_mode("\u{FEFF}$old", "CGP") else { assert false; return }
+        assert std.json.Value.parse(new)? == std.json.Value.parse(old.replace("\"HidDeviceMode\":\"SDF\"", "\"HidDeviceMode\":\"CGP\""))?
+    }
+}
+
+test "settings that cannot be understood are left alone" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("root\\DsHidMini")?
+        for text in ["{ damaged", "[1]", "{\"Global\": 5}"] {
+            std.sys.Fs.write_atomic("root\\DsHidMini\\DsHidMini.json", std.bytes.of_str(text))?
+            assert set_mode("root", "SXS") == 3
+            assert std.sys.Fs.read_text("root\\DsHidMini\\DsHidMini.json")? == text
+        }
+    }
+}

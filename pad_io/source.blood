@@ -42,15 +42,19 @@ priv fn unmasked(d: pad_io.hid.HidInfo, m: pad_io.devnode.Mask) -> Option<Device
     }
 }
 
-/// The HID devices that are connected and this app reads by itself.
-pub fn list() -> Vec<Device> needs { pad_io.hid.Hid, pad_io.devnode.Devnode } {
+/// The HID devices that are connected and this app reads by itself, and the mode of DsHidMini, or 0 without a DualShock 3 that uses it.
+pub struct Listing { pub devices: Vec<Device> = [], pub mode: u32 = 0 }
+
+pub fn list() -> Listing needs { pad_io.hid.Hid, pad_io.devnode.Devnode } {
     let all = pad_io.hid.list()
     let out = known(all)
+    let mode: u32 = 0
     for d in all {
+        if mode == 0 { mode = pad_io.devnode.ps3_mode(pad_io.hid.instance_id(d.path)) }
         if !pad_core.is_xbox_one(d.vendor, d.product) { continue }
         if unmasked(d, pad_io.devnode.mask(pad_io.hid.instance_id(d.path))) is .Some(found) { out.push(found) }
     }
-    out
+    Listing { devices: out, mode }
 }
 
 /// Takes out of `xbox` the slots of the pads in `hid` that DsHidMini also gives to XInput.

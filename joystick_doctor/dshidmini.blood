@@ -1,0 +1,47 @@
+namespace joystick_doctor.dshidmini
+
+/// How DsHidMini presents a DualShock 3, in the order of its own numbers from 1.
+pub const MODES: [str; 7] = ["SDF", "GPJ", "SXS", "DS4Windows", "XInput", "CGP", "CGS"]
+
+pub const ORDER: str = "--set-dshidmini-mode"
+
+pub fn index_of(name: str) -> Option<u64> {
+    for i in 0..MODES.len() { if MODES[i] == name { return .Some(i) } }
+    .None
+}
+
+priv fn config(root: str) -> str { "$root\\DsHidMini\\DsHidMini.json" }
+
+/// The same settings with another mode. Nothing when `text` cannot be understood.
+pub fn with_mode(text: str, name: str) -> Option<str> {
+    let own = if text.starts_with("\u{FEFF}") { text[3..text.len()].clone() } else { text.clone() }
+    try {
+        let all: std.Map<str, std.json.Value> = if own.trim().is_empty() { std.Map.new() } else { std.json.decode(own)? }
+        let global: std.Map<str, std.json.Value> = match all.lookup("Global") { .Some(v) => std.json.decode(v.encode())?, .None => std.Map.new() }
+        global.insert("HidDeviceMode", .Str { value: name.clone() })
+        all.insert("Global", std.json.Value.parse(std.json.encode(global))?)
+        .Some(std.json.encode_pretty(all))
+    } catch { _ => .None }
+}
+
+/// The mode in the settings of DsHidMini, which starts in XInput.
+pub fn configured(root: str) -> u64 needs { std.sys.Fs } {
+    try {
+        let all = std.json.decode<std.Map<str, std.json.Value>>(std.sys.Fs.read_text(config(root))?)?
+        let .Some(global) = all.lookup("Global") else { return 4 }
+        index_of(global.get("HidDeviceMode")?.as_str() ?? "") ?? 4
+    } catch { _ => 4 }
+}
+
+/// What the program does when it is started as administrator to change the mode. Returns its exit code.
+pub fn set_mode(root: str, name: str) -> u8 needs { std.sys.Fs } {
+    if index_of(name) is .None { return 2 }
+    try {
+        let there = std.sys.Fs.exists(config(root))?
+        // Settings that this app does not understand are left as they are.
+        let .Some(text) = with_mode(if there { std.sys.Fs.read_text(config(root))? } else { "" }, name) else { return 3 }
+        std.sys.Fs.make_dir_all("$root\\DsHidMini")?
+        std.sys.Fs.write_atomic(config(root), std.bytes.of_str("$text\n"))?
+        0
+    } catch { _ => 1 }
+}

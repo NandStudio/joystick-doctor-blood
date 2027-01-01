@@ -74,6 +74,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
+    if first == joystick_doctor.dshidmini.ORDER {
+        provide { std.sys.SystemFs } {
+            let root = std.sys.Env.var_non_empty("ProgramData") ?? "C:\\ProgramData"
+            return joystick_doctor.dshidmini.set_mode(root, if args.len() == 2 { args[1].clone() } else { "" })
+        }
+    }
     provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.download.Download, pad_io.setup.Setup, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, std.sys.SystemProcess, ui.WindowHost } {
         if first == "--list" {
             list_pads()?

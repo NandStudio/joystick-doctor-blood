@@ -32,6 +32,8 @@ pub struct App {
     pub folder: str = ""
     /// Where the Python app keeps its own. Never written to.
     pub old_folder: str = ""
+    /// Where Windows keeps the settings of every program for all users.
+    pub data: str = "C:\\ProgramData"
     pub profile: pad_core.Profile = pad_core.Profile {}
     /// The profile belongs to a pad and may be saved.
     pub owned: bool = false
@@ -154,6 +156,11 @@ priv fn tick(
     if a.at == .System {
         a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()
         a.system.hide = pad_io.drivers.Driver.HidHide.installed()
+        a.system.mini = pad_io.drivers.Driver.DsHidMini.installed()
+        if a.system.mini {
+            let active = found.with { mut f => f.ps3_mode }
+            a.system.mode = if active > 0 { (active - 1).to_u64() } else { joystick_doctor.dshidmini.configured(a.data) }
+        }
         let now = a.diagnosis.now
         a.system.ps3 = now.connected && pad_core.is_official_ps3(now.vendor, now.product) && !pad_io.drivers.ps3_ready()
     }
@@ -276,6 +283,8 @@ pub fn App.update(
             .Download { driver } => { let _ = driver.open_page() }
             .Ask { driver } => a.system.asking = .Some(driver)
             .Cancel => a.system.asking = .None
+            .Pick { index } => a.system.picked = .Some(index)
+            .SaveMode => if a.system.picked is .Some(index) { setup.with { mut s => s.ask(.Mode { index }) } }
             .Install { driver } => {
                 a.system.asking = .None
                 setup.with { mut s => s.ask(.Install { driver }) }

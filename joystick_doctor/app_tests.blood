@@ -634,3 +634,17 @@ test "a driver is installed only after saying what will happen" {
     assert going.contains("Downloading the installer.")
     assert !going.contains("Install ViGEmBus")
 }
+
+test "the mode of DsHidMini is offered when it is installed and saved on request" {
+    let a = App { at: .System }
+    assert !sees(a).contains("DsHidMini mode")
+    a.system.mini = true
+    let same = sees(a)
+    assert same.contains("SXS: L2 and R2 are separate")
+    assert !same.contains("Save mode")
+    a.system.picked = .Some(2)
+    assert sees(a).contains("Save mode")
+    a.system.job = .Mode { index: 2 }
+    a.system.stage = .Done
+    assert sees(a).contains("plug it back in")
+}
