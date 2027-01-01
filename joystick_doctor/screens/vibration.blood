@@ -1,0 +1,16 @@
+namespace joystick_doctor.screens
+
+pub fn vibration<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, connected: bool) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.col("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: 6.0 }) { mut v =>
+            v.text("title", joystick_doctor.text.tr(l, .Vibration), v.style(p.title()))
+            v.text("detail", joystick_doctor.text.tr(l, .VibrationDetail), v.style(p.quiet()))
+        }
+        v.col("answer", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
+            v.text("name", joystick_doctor.text.tr(l, if connected { .VibrationNone } else { .VibrationNoPad }), v.style(p.strong()))
+            v.describe_live_polite()
+            v.text("what", joystick_doctor.text.tr(l, .VibrationWhat), v.style(p.body()))
+        }
+    }
+}

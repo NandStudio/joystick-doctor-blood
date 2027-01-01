@@ -89,6 +89,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 ) { msg => Msg.Profiles { msg } }
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
                 .Settings => joystick_doctor.screens.settings(mut v, p, a.lang, a.prefs, a.updates, a.newer) { msg => Msg.Settings { msg } }
+                .Vibration => joystick_doctor.screens.vibration(mut v, p, a.lang, a.diagnosis.now.connected)
                 .About => joystick_doctor.screens.about(mut v, p, a.lang) { msg => Msg.About { msg } }
                 .Log => joystick_doctor.screens.log(mut v, p, a.lang, a.log.rows) { msg => Msg.Log { msg } }
             }

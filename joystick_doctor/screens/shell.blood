@@ -3,21 +3,21 @@ namespace joystick_doctor.screens
 pub const SIDEBAR_WIDTH: f32 = 218.0
 pub const STATUS_HEIGHT: f32 = 34.0
 
-@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Calibration, Curves, Remap, Profiles, System, Log, Settings, About }
+@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Calibration, Curves, Remap, Profiles, Vibration, System, Log, Settings, About }
 
-pub const SCREENS: [Screen; 9] = [.Diagnosis, .Calibration, .Curves, .Remap, .Profiles, .System, .Log, .Settings, .About]
+pub const SCREENS: [Screen; 10] = [.Diagnosis, .Calibration, .Curves, .Remap, .Profiles, .Vibration, .System, .Log, .Settings, .About]
 
 pub fn Screen.key(s: Screen) -> str {
     match s {
         .Diagnosis => "diagnosis", .Calibration => "calibration", .Curves => "curves"
-        .Remap => "remap", .Profiles => "profiles", .System => "system", .Log => "log", .Settings => "settings", .About => "about"
+        .Remap => "remap", .Profiles => "profiles", .Vibration => "vibration", .System => "system", .Log => "log", .Settings => "settings", .About => "about"
     }
 }
 
 pub fn Screen.name(s: Screen, l: joystick_doctor.text.Lang) -> str {
     joystick_doctor.text.tr(l, match s {
         .Diagnosis => .Diagnosis, .Calibration => .Calibration, .Curves => .Curves
-        .Remap => .Remap, .Profiles => .Profile, .System => .System, .Log => .Log, .Settings => .Settings, .About => .About
+        .Remap => .Remap, .Profiles => .Profile, .Vibration => .Vibration, .System => .System, .Log => .Log, .Settings => .Settings, .About => .About
     })
 }
 
@@ -71,7 +71,7 @@ pub fn sidebar<Msg>(
     now: joystick_doctor.session.Snapshot, pads: Pads, at: Screen, go: Screen -> Msg, open: u64 -> Msg
 ) {
     let side = v.style(p.bar(ui.Insets.xy(12.0, 16.0)))
-    v.col("sidebar", ui.Box { style: side, w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
+    v.scroll("sidebar", ui.Box { style: side, w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
         v.col("pad", ui.Box { style: v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0) }), gap: 4.0 }) { mut v =>
             v.text("label", joystick_doctor.text.tr(l, .Pad), v.style(p.small()))
             let name = if now.connected { joystick_doctor.text.pad_name(l, now.family, now.slot, pads.own()) } else { joystick_doctor.text.tr(l, .NoneYet) }

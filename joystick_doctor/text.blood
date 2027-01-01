@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff, FailureSaved, Debug, DebugWhat, On, Off, Report, TwoMissing, OneMissing, MissingNote, GoInstall, Later, About, AboutDetail, Credits, Visit, HidapiWhat, BloodWhat, PythonWhat, LicenseWhat, LinkFailed, Thanks, SupportTitle, Support, NotNow, NotAgain, LogCalibrated
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff, FailureSaved, Debug, DebugWhat, On, Off, Report, TwoMissing, OneMissing, MissingNote, GoInstall, Later, About, AboutDetail, Credits, Visit, HidapiWhat, BloodWhat, PythonWhat, LicenseWhat, LinkFailed, Thanks, SupportTitle, Support, NotNow, NotAgain, LogCalibrated, Vibration, VibrationDetail, VibrationNone, VibrationNoPad, VibrationWhat
 }
 
-pub const KEYS: [Key; 235] = [
+pub const KEYS: [Key; 240] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 235] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff, .FailureSaved, .Debug, .DebugWhat, .On, .Off, .Report, .TwoMissing, .OneMissing, .MissingNote, .GoInstall, .Later, .About, .AboutDetail, .Credits, .Visit, .HidapiWhat, .BloodWhat, .PythonWhat, .LicenseWhat, .LinkFailed, .Thanks, .SupportTitle, .Support, .NotNow, .NotAgain, .LogCalibrated
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff, .FailureSaved, .Debug, .DebugWhat, .On, .Off, .Report, .TwoMissing, .OneMissing, .MissingNote, .GoInstall, .Later, .About, .AboutDetail, .Credits, .Visit, .HidapiWhat, .BloodWhat, .PythonWhat, .LicenseWhat, .LinkFailed, .Thanks, .SupportTitle, .Support, .NotNow, .NotAgain, .LogCalibrated, .Vibration, .VibrationDetail, .VibrationNone, .VibrationNoPad, .VibrationWhat
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -290,6 +290,11 @@ priv fn both(k: Key) -> (str, str) {
         .NotNow => ("Not now", "Ahora no")
         .NotAgain => ("Don't show again", "No mostrar más")
         .LogCalibrated => ("Calibration saved.", "Calibración guardada.")
+        .Vibration => ("Vibration", "Vibración")
+        .VibrationDetail => ("What games send to make the controller shake.", "Lo que los juegos envían para que el mando vibre.")
+        .VibrationNone => ("This controller has no vibration output here.", "Este mando no tiene salida de vibración aquí.")
+        .VibrationNoPad => ("There is no controller to vibrate.", "No hay un mando que vibre.")
+        .VibrationWhat => ("The app does not pass the vibration of a game to the controller, so with the virtual controller on it does not shake.", "La app no pasa la vibración del juego al mando, así que no vibra con el mando virtual encendido.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

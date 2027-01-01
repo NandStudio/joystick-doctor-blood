@@ -748,3 +748,21 @@ test "the projects the app relies on are named with their licence" {
     let text = sees(App { at: .About })
     for name in ["ViGEmBus, Nefarius", "HidHide, Nefarius", "DsHidMini, Nefarius", "hidapi, libusb", "Blood, Anomaly", "GPL-3.0"] { assert text.contains(name) }
 }
+
+test "the vibration screen says there is none, with and without a controller" {
+    let a = App { at: .Vibration }
+    assert sees(a).contains("There is no controller to vibrate.")
+    a.diagnosis.now = open_pad()
+    assert sees(a).contains("This controller has no vibration output here.")
+}
+
+test "every sidebar entry fits in the smallest window" {
+    let w = ui.Scene.open<Msg>(256, MIN_WIDTH, MIN_HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(App {}, mut sh, ui.OutlineText {}, draw)
+    for s in joystick_doctor.screens.SCREENS {
+        let .Some(i) = w.slab.shown.find(s.entry()) else { assert false; return }
+        let r = w.slab.shown.presented[i]
+        assert r.h >= 39.0 && r.y + r.h <= MIN_HEIGHT - joystick_doctor.screens.STATUS_HEIGHT
+    }
+}
