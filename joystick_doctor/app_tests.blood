@@ -620,6 +620,9 @@ test "a driver is installed only after saying what will happen" {
     let first = sees(a)
     assert first.contains("Install HidHide")
     assert !first.contains("Download and install")
+    assert !first.contains("DsHidMini")
+    a.system.ps3 = true
+    assert sees(a).contains("Install DsHidMini")
     a.system.asking = .Some(.HidHide)
     let asked = sees(a)
     assert asked.contains("github.com/nefarius/HidHide")

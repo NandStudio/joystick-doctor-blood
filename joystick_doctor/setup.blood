@@ -83,7 +83,7 @@ pub fn install(
     d: pad_io.drivers.Driver, folder: str, get: (str, u64) -> Result<Vec<u8>, pad_io.download.DownloadError>, tell: Stage -> (), run: str -> Stage
 ) -> Stage needs { std.sys.Fs } {
     let release = match latest(d.repo(), get) { .Ok(r) => r, .Err(stage) => return stage }
-    let .Some(a) = release.installer(d.repo(), ".exe") else { return .NoRelease }
+    let .Some(a) = release.installer(d.repo(), d.ending()) else { return .NoRelease }
     fetch_and_run(a, folder, get, tell, run)
 }
 

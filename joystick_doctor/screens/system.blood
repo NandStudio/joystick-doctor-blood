@@ -13,6 +13,8 @@ pub struct System {
     pub wanted: bool = false
     pub status: joystick_doctor.session.OutputStatus = .Off
     pub hiding: joystick_doctor.hidhide.Hiding = .None
+    /// The DualShock 3 being read has no driver of its own.
+    pub ps3: bool = false
     pub asking: Option<pad_io.drivers.Driver> = .None
     pub job: joystick_doctor.setup.Job = .None
     pub stage: joystick_doctor.setup.Stage = .Idle
@@ -59,7 +61,7 @@ priv fn driver_card<Msg>(
             v.text("name", driver.name(), v.style(p.strong()))
             v.text("state", joystick_doctor.text.tr(l, if installed { .Installed } else { .NotInstalled }), v.style(p.body()))
         }
-        let what = joystick_doctor.text.tr(l, if driver == .ViGEmBus { .BusPurpose } else { .HidePurpose })
+        let what = joystick_doctor.text.tr(l, match driver { .ViGEmBus => .BusPurpose, .HidHide => .HidePurpose, .DsHidMini => .Ps3Purpose })
         v.text("what", what, v.style(p.quiet()))
         let mine = s.job == (joystick_doctor.setup.Job.Install { driver })
         if mine {
@@ -132,6 +134,7 @@ pub fn system<Msg>(
             if s.board is .Some(board) { board_card(mut v, p, l, board, send) }
             driver_card(mut v, p, l, .ViGEmBus, s.bus, s, send)
             driver_card(mut v, p, l, .HidHide, s.hide, s, send)
+            if s.ps3 || s.job == (joystick_doctor.setup.Job.Install { driver: .DsHidMini }) { driver_card(mut v, p, l, .DsHidMini, !s.ps3, s, send) }
         }
     }
 }

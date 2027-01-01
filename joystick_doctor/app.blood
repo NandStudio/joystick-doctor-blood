@@ -154,6 +154,8 @@ priv fn tick(
     if a.at == .System {
         a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()
         a.system.hide = pad_io.drivers.Driver.HidHide.installed()
+        let now = a.diagnosis.now
+        a.system.ps3 = now.connected && pad_core.is_official_ps3(now.vendor, now.product) && !pad_io.drivers.ps3_ready()
     }
     measuring.with { mut m =>
         a.diagnosis.phase = m.run.phase

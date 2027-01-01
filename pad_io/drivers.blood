@@ -9,17 +9,23 @@ pub shareable extern service Drivers {
 /// Shows a folder in the Explorer. Returns false when it is not there.
 pub fn open_folder(path: str) -> bool needs { Drivers } { Drivers.folder(std.bytes.of_str(path)) != 0 }
 
-/// The two drivers by Nefarius that the virtual controller relies on.
-@derive(Copy, Eq, Show) pub enum Driver { ViGEmBus, HidHide }
+/// The drivers by Nefarius that this app works with. The first two serve the virtual controller and the third one the DualShock 3.
+@derive(Copy, Eq, Show) pub enum Driver { ViGEmBus, HidHide, DsHidMini }
 
-priv fn Driver.index(d: Driver) -> u32 { match d { .ViGEmBus => 0, .HidHide => 1 } }
+priv fn Driver.index(d: Driver) -> u32 { match d { .ViGEmBus => 0, .HidHide => 1, .DsHidMini => 2 } }
 
-pub fn Driver.name(d: Driver) -> str { match d { .ViGEmBus => "ViGEmBus", .HidHide => "HidHide" } }
+pub fn Driver.name(d: Driver) -> str { match d { .ViGEmBus => "ViGEmBus", .HidHide => "HidHide", .DsHidMini => "DsHidMini" } }
 
 pub fn Driver.installed(d: Driver) -> bool needs { Drivers } { Drivers.present(d.index()) != 0 }
 
 /// Where its official releases are, on GitHub.
-pub fn Driver.repo(d: Driver) -> str { match d { .ViGEmBus => "nefarius/ViGEmBus", .HidHide => "nefarius/HidHide" } }
+pub fn Driver.repo(d: Driver) -> str { match d { .ViGEmBus => "nefarius/ViGEmBus", .HidHide => "nefarius/HidHide", .DsHidMini => "nefarius/DsHidMini" } }
+
+/// The ending of its installer.
+pub fn Driver.ending(d: Driver) -> str { if d == .DsHidMini { ".msi" } else { ".exe" } }
+
+/// A DualShock 3 already has a driver: DsHidMini or the older ScpToolkit.
+pub fn ps3_ready() -> bool needs { Drivers } { Drivers.present(2) != 0 || Drivers.present(3) != 0 }
 
 /// Opens the official download page in the browser. Returns false when Windows refuses.
 pub fn Driver.open_page(d: Driver) -> bool needs { Drivers } { Drivers.page(d.index()) != 0 }

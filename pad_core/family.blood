@@ -15,6 +15,9 @@ priv const KNOWN: [(u32, u32, Family); 12] = [
 /// What DsHidMini says a DualShock 3 is when it presents it to XInput.
 pub fn is_xbox_one(vendor: u32, product: u32) -> bool { vendor == 0x045E && product == 0x02FF }
 
+/// A DualShock 3 or a PS3 Navigation by Sony, and not a clone.
+pub fn is_official_ps3(vendor: u32, product: u32) -> bool { vendor == 0x054C && (product == 0x0268 || product == 0x042F) }
+
 /// The family of a HID controller.
 pub fn family_of(vendor: u32, product: u32) -> Family {
     for k in KNOWN { if k.0 == vendor && k.1 == product { return k.2 } }
