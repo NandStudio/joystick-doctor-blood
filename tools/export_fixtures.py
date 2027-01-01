@@ -213,12 +213,28 @@ def main(source, out):
                 states.append(pad(held=sorted(held - {"lt", "rt"}), lx=rng.uniform(-1, 1), **triggers))
             yield remap_case(rules, states, i % 5 != 0)
 
+    def hid_cases():
+        from engine.device import ds4, ds5, switch_pro
+
+        families = (("ds4", ds4, (0x01,)), ("ds5", ds5, (0x01, 0x31)), ("switch_pro", switch_pro, (0x30,)))
+        for name, family, ids in families:
+            for i in range(200):
+                number = ids[i % len(ids)]
+                size = (0, 1, 9, 64)[i] if i < 4 else 78 if number == 0x31 else 64
+                data = bytes([number, *(rng.randrange(256) for _ in range(77))])[:size]
+                answer = row(family.parse_report(data)) if size > 9 else None
+                # Version 0.2.3 reads these two triggers one byte late.
+                if answer and name == "ds4":
+                    answer[4:6] = data[8] / 255, data[9] / 255
+                yield {"family": name, "data": list(data), "out": answer}
+
     out.mkdir(parents=True, exist_ok=True)
     for name, cases in (
         ("calibrate", calibrate_cases()),
         ("diagnose", diagnose_cases()),
         ("guided", guided_cases()),
         ("remap", remap_cases()),
+        ("hid", hid_cases()),
     ):
         lines = ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases)
         (out / f"{name}.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")
