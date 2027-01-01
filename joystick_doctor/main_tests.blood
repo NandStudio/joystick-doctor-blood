@@ -5,10 +5,15 @@ test "the banner names the app and its version" {
 }
 
 test "an empty list says that nothing is connected" {
-    assert listing([.None, .None]) == "No controller found\n"
+    assert listing([.None, .None], []) == "No controller found\n"
 }
 
 test "the list counts players from one" {
-    let text = listing([.None, .Some(pad_core.PadState {})])
+    let text = listing([.None, .Some(pad_core.PadState {})], [])
     assert text.starts_with("XInput 2: LS +0.00,+0.00")
+}
+
+test "controllers that are not for XInput are listed by vendor and product" {
+    let d = pad_io.hid.HidInfo { vendor: 0x054C, product: 0x09CC, path: "p", name: "Wireless Controller" }
+    assert listing([], [d]) == "HID 054c:09cc: Wireless Controller\n"
 }

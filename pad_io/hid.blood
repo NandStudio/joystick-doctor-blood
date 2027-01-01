@@ -1,0 +1,42 @@
+namespace pad_io.hid
+
+@repr(transparent) @derive(Copy)
+pub struct Handle { priv raw: u64 }
+
+pub shareable extern service Hid {
+    fn list(mut out: [u8]) -> std.ffi.CSize = "jd_hid_list"
+    fn open(path: [u8]) -> Option<Handle> = "jd_hid_open"
+    fn read(h: Handle, mut out: [u8], wait_ms: i32) -> i32 = "jd_hid_read"
+    fn write(h: Handle, data: [u8]) -> i32 = "jd_hid_write"
+    fn feature(h: Handle, mut data: [u8]) -> i32 = "jd_hid_feature"
+    fn close(h: Handle) = "jd_hid_close"
+}
+
+/// A joystick or gamepad as Windows lists it, whether or not it works with XInput.
+@derive(Eq)
+pub struct HidInfo { pub vendor: u32 = 0, pub product: u32 = 0, pub path: str = "", pub name: str = "" }
+
+priv fn parse_line(line: str) -> Option<HidInfo> {
+    let parts: Vec<str> = []
+    for p in line.split("\t") { parts.push(p.clone()) }
+    if parts.len() != 4 { return .None }
+    let vendor = std.num.parse_u32(parts[0]) ?? 0
+    let product = std.num.parse_u32(parts[1]) ?? 0
+    if vendor == 0 || parts[2].is_empty() { return .None }
+    .Some(HidInfo { vendor, product, path: parts[2].clone(), name: parts[3].clone() })
+}
+
+pub fn parse_list(text: str) -> Vec<HidInfo> {
+    let out: Vec<HidInfo> = []
+    for line in text.split("\n") { if parse_line(line) is .Some(d) { out.push(d) } }
+    out
+}
+
+pub fn list() -> Vec<HidInfo> needs { Hid } {
+    let bytes: Vec<u8> = std.Vec.filled(16384, 0u8)
+    let size = Hid.list(mut bytes).to_u64()
+    // A second look may find more than the first one did, and then the tail is left for the next time.
+    if size > bytes.len() { bytes = std.Vec.filled(size, 0u8); size = Hid.list(mut bytes).to_u64() }
+    bytes.truncate(if size < bytes.len() { size } else { bytes.len() })
+    parse_list(std.text.from_utf8_lossy(bytes))
+}

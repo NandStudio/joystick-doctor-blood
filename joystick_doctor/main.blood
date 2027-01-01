@@ -5,19 +5,20 @@ pub const VERSION: str = "0.1.0"
 
 pub fn banner() -> str { "Joystick Doctor ${VERSION}" }
 
-/// One line per connected controller.
-pub fn listing(pads: [Option<pad_core.PadState>]) -> str {
+/// One line per connected controller. Xbox ones appear in both lists, because Windows offers them both ways.
+pub fn listing(pads: [Option<pad_core.PadState>], hid: [pad_io.hid.HidInfo]) -> str {
     let out = ""
     for i in 0..pads.len() {
         if pads[i] is .Some(s) { out.push("XInput ${i + 1}: ${s.line()}\n") }
     }
+    for d in hid { out.push("HID ${std.enc.hex_str([(d.vendor >> 8).to_u8(), (d.vendor & 0xFF).to_u8()])}:${std.enc.hex_str([(d.product >> 8).to_u8(), (d.product & 0xFF).to_u8()])}: ${d.name}\n") }
     if out.is_empty() { "No controller found\n" } else { out }
 }
 
-priv fn list_pads() needs { std.sys.Stdio, pad_io.xinput.XInput } fails { std.sys.IoError } {
+priv fn list_pads() needs { std.sys.Stdio, pad_io.xinput.XInput, pad_io.hid.Hid } fails { std.sys.IoError } {
     let pads: Vec<Option<pad_core.PadState>> = []
     for slot in 0..pad_io.xinput.SLOTS { pads.push(pad_io.xinput.read(slot, 0)) }
-    std.sys.Stdio.write_out(listing(pads))?
+    std.sys.Stdio.write_out(listing(pads, pad_io.hid.list()))?
 }
 
 /// A folder of this user for the files of an app.
@@ -60,7 +61,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0

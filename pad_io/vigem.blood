@@ -16,16 +16,32 @@ pub struct Report {
     ry: i16 = 0
 }
 
+/// What a DualShock 4 reports, in the order of its USB report.
+@repr(C) @derive(Copy)
+pub struct Ds4Report {
+    pub lx: u8 = 128
+    pub ly: u8 = 128
+    pub rx: u8 = 128
+    pub ry: u8 = 128
+    /// The direction pad in the low 4 bits, 8 when released.
+    pub buttons: u16 = 8
+    pub special: u8 = 0
+    pub l2: u8 = 0
+    pub r2: u8 = 0
+}
+
 pub shareable extern service Vigem {
     fn alloc() -> Option<Client> = "vigem_alloc"
     fn connect(c: Client) -> u32 = "vigem_connect"
     fn disconnect(c: Client) = "vigem_disconnect"
     fn free(c: Client) = "vigem_free"
     fn target_alloc() -> Option<Target> = "vigem_target_x360_alloc"
+    fn target_alloc_ds4() -> Option<Target> = "vigem_target_ds4_alloc"
     fn target_add(c: Client, t: Target) -> u32 = "vigem_target_add"
     fn target_remove(c: Client, t: Target) -> u32 = "vigem_target_remove"
     fn target_free(t: Target) = "vigem_target_free"
     fn target_update(c: Client, t: Target, move r: Report) -> u32 = "vigem_target_x360_update"
+    fn target_update_ds4(c: Client, t: Target, move r: Ds4Report) -> u32 = "vigem_target_ds4_update"
     fn target_slot(c: Client, t: Target, mut slot: u32) -> u32 = "vigem_target_x360_get_user_index"
 }
 
@@ -39,10 +55,15 @@ pub enum VigemError {
     SendFailed { code: u32 }
 }
 
-/// An Xbox 360 controller that exists while this value does.
+/// A controller that exists while this value does: an Xbox 360 one unless `open_ds4` made it.
 pub linear struct VirtualPad { priv client: Client, priv target: Target }
 
-pub fn open() -> VirtualPad needs { Vigem } fails { VigemError } {
+pub fn open() -> VirtualPad needs { Vigem } fails { VigemError } { plug(false)? }
+
+/// A DualShock 4 to try the readers with when there is no real one.
+pub fn open_ds4() -> VirtualPad needs { Vigem } fails { VigemError } { plug(true)? }
+
+priv fn plug(ds4: bool) -> VirtualPad needs { Vigem } fails { VigemError } {
     let .Some(client) = Vigem.alloc() else { fail .PlugFailed { code: 0 } }
     let code = Vigem.connect(client)
     if code != OK {
@@ -50,7 +71,7 @@ pub fn open() -> VirtualPad needs { Vigem } fails { VigemError } {
         if code == BUS_NOT_FOUND { fail .BusMissing }
         fail .PlugFailed { code }
     }
-    let .Some(target) = Vigem.target_alloc() else {
+    let .Some(target) = (if ds4 { Vigem.target_alloc_ds4() } else { Vigem.target_alloc() }) else {
         Vigem.disconnect(client)
         Vigem.free(client)
         fail .PlugFailed { code: 0 }
@@ -70,6 +91,11 @@ pub fn VirtualPad.send(p: VirtualPad, s: pad_core.PadState) needs { Vigem } fail
     let code = Vigem.target_update(p.client, p.target, Report {
         buttons: x.buttons, lt: x.lt, rt: x.rt, lx: x.lx, ly: x.ly, rx: x.rx, ry: x.ry
     })
+    if code != OK { fail .SendFailed { code } }
+}
+
+pub fn VirtualPad.send_ds4(p: VirtualPad, r: Ds4Report) needs { Vigem } fails { VigemError } {
+    let code = Vigem.target_update_ds4(p.client, p.target, r)
     if code != OK { fail .SendFailed { code } }
 }
 
