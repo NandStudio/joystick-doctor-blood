@@ -1,0 +1,22 @@
+namespace pad_core
+
+/// The controllers this app reads, each with its own report.
+@derive(Copy, Eq, Show)
+pub enum Family { Xbox, DualShock4, DualSense, SwitchPro }
+
+priv const KNOWN: [(u32, u32, Family); 6] = [
+    (0x054C, 0x05C4, .DualShock4), (0x054C, 0x09CC, .DualShock4), (0x054C, 0x0BA0, .DualShock4)
+    (0x054C, 0x0CE6, .DualSense), (0x054C, 0x0DF2, .DualSense)
+    (0x057E, 0x2009, .SwitchPro)
+]
+
+/// The family of a HID device, or nothing when this app cannot read it.
+pub fn family_of(vendor: u32, product: u32) -> Option<Family> {
+    for k in KNOWN { if k.0 == vendor && k.1 == product { return .Some(k.2) } }
+    .None
+}
+
+/// The name the Python app uses in the files of a profile.
+pub fn Family.backend(f: Family) -> str {
+    match f { .Xbox => "xinput", .DualShock4 => "ds4", .DualSense => "ds5", .SwitchPro => "switch_pro" }
+}
