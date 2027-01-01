@@ -1,28 +1,73 @@
 namespace joystick_doctor.theme
 
-// Neutral greys with one accent, the ink itself: the pad and its numbers carry the contrast.
-pub fn paper() -> ui.Color { ui.Color.from_rgb(0xebebeb, 1.0) }
-pub fn surface() -> ui.Color { ui.Color.from_rgb(0xdedede, 1.0) }
-pub fn ink() -> ui.Color { ui.Color.from_rgb(0x1e1e1e, 1.0) }
-pub fn muted() -> ui.Color { ui.Color.from_rgb(0x5d5d5d, 1.0) }
-pub fn line() -> ui.Color { ui.Color.from_rgb(0x7a7a7a, 1.0) }
+@derive(Copy, Eq, Show) pub enum Mode { Light, Dark, Contrast }
 
-pub fn title() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 25.0 } } }
-pub fn quiet() -> ui.Style { ui.Style { color: .Some(muted()), font: ui.Font { size_pt: 13.0 } } }
-pub fn heading() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 17.0 } } }
-pub fn number() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 15.0, tabular_digits: true } } }
-
-pub fn card() -> ui.Style {
-    ui.Style { bg: .Some(surface()), radius: 28.0, pad: ui.Insets.all(16.0) }
+/// Greys as 0xRRGGBB. The one accent is the ink itself, so the pad and its numbers carry the contrast.
+@derive(Copy) pub struct Tones {
+    pub paper: u32
+    pub surface: u32
+    pub ink: u32
+    pub muted: u32
+    pub line: u32
+    pub ink_pressed: u32
+    pub hover: u32
+    pub edge: f32 = 0.0
 }
-pub fn small() -> ui.Style { ui.Style { color: .Some(muted()), font: ui.Font { size_pt: 12.0 } } }
-pub fn big() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 32.0, tabular_digits: true } } }
-pub fn body() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 15.0 } } }
+
+pub fn Mode.tones(m: Mode) -> Tones {
+    match m {
+        .Light => Tones {
+            paper: 0xebebeb, surface: 0xdedede, ink: 0x1e1e1e, muted: 0x5d5d5d, line: 0x7a7a7a
+            ink_pressed: 0x2b2b2b, hover: 0xd0d0d0
+        }
+        .Dark => Tones {
+            paper: 0x1e1e1e, surface: 0x2b2b2b, ink: 0xebebeb, muted: 0x989898, line: 0x7a7a7a
+            ink_pressed: 0xd4d4d4, hover: 0x383838
+        }
+        .Contrast => Tones {
+            paper: 0x000000, surface: 0x000000, ink: 0xffffff, muted: 0xffffff, line: 0xffffff
+            ink_pressed: 0xd4d4d4, hover: 0x5a5a5a, edge: 2.0
+        }
+    }
+}
+
+/// The colours of one mode, ready to draw with.
+@derive(Copy) pub struct Palette {
+    pub paper: ui.Color
+    pub surface: ui.Color
+    pub ink: ui.Color
+    pub muted: ui.Color
+    pub line: ui.Color
+    pub ink_pressed: ui.Color
+    pub hover: ui.Color
+    /// Card border width: only the contrast mode needs one.
+    pub edge: f32
+}
+
+pub fn Palette.of(m: Mode) -> Palette {
+    let t = m.tones()
+    Palette {
+        paper: ui.Color.from_rgb(t.paper, 1.0), surface: ui.Color.from_rgb(t.surface, 1.0)
+        ink: ui.Color.from_rgb(t.ink, 1.0), muted: ui.Color.from_rgb(t.muted, 1.0), line: ui.Color.from_rgb(t.line, 1.0)
+        ink_pressed: ui.Color.from_rgb(t.ink_pressed, 1.0), hover: ui.Color.from_rgb(t.hover, 1.0), edge: t.edge
+    }
+}
+
+pub fn Palette.title(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 25.0 } } }
+pub fn Palette.big(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 32.0, tabular_digits: true } } }
+pub fn Palette.body(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 15.0 } } }
+pub fn Palette.number(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 15.0, tabular_digits: true } } }
+pub fn Palette.quiet(p: Palette) -> ui.Style { ui.Style { color: .Some(p.muted), font: ui.Font { size_pt: 13.0 } } }
+pub fn Palette.small(p: Palette) -> ui.Style { ui.Style { color: .Some(p.muted), font: ui.Font { size_pt: 12.0 } } }
+
+pub fn Palette.card(p: Palette) -> ui.Style {
+    ui.Style { bg: .Some(p.surface), border: .Some(p.line), border_w: p.edge, radius: 28.0, pad: ui.Insets.all(16.0) }
+}
 
 /// The one filled button of a screen.
-pub fn primary() -> ui.Style {
+pub fn Palette.primary(p: Palette) -> ui.Style {
     ui.Style {
-        bg: .Some(ink()), hover_bg: .Some(ui.Color.from_rgb(0x424242, 1.0)), pressed_bg: .Some(ui.Color.from_rgb(0x5d5d5d, 1.0))
-        color: .Some(paper()), radius: 16.0, pad: ui.Insets.xy(18.0, 11.0), font: ui.Font { size_pt: 14.0 }
+        bg: .Some(p.ink), hover_bg: .Some(p.ink_pressed), pressed_bg: .Some(p.ink_pressed)
+        color: .Some(p.paper), radius: 16.0, pad: ui.Insets.xy(18.0, 11.0), font: ui.Font { size_pt: 14.0 }
     }
 }

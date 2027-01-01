@@ -21,8 +21,8 @@ pub fn Diagnosis.status(d: Diagnosis) -> Status {
     if d.phase is .Some(_) { .Reading } else { .Live }
 }
 
-priv fn instruction(p: pad_core.Phase) -> str {
-    match p {
+priv fn instruction(phase: pad_core.Phase) -> str {
+    match phase {
         .Rest => "Keep the pad still"
         .Range => "Move both sticks in full circles"
         .Triggers => "Press LT and RT all the way"
@@ -40,22 +40,22 @@ pub fn advice_text(a: pad_core.Advice) -> str {
     }
 }
 
-priv fn header<Msg>(mut v: ui.View<Msg>, d: Diagnosis, send: DiagnosisMsg -> Msg) {
+priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, d: Diagnosis, send: DiagnosisMsg -> Msg) {
     let (title, detail) = match d.status() {
         .Empty => ("No controller open", "Connect one by USB or Bluetooth.")
         .Lost => ("The controller was disconnected", "Plug it back in and it will open again.")
         .Live => ("Xbox controller ${d.now.slot + 1}", "The diagnosis takes 12 seconds.")
         .Reading => (
-            if d.phase is .Some(p) { instruction(p) } else { "" },
+            if d.phase is .Some(phase) { instruction(phase) } else { "" },
             "${pad_core.fixed((d.remaining_ns / 100000000).to_f32() / 10.0, 1)} s left"
         )
     }
     v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: GAP, justify: .SpaceBetween }) { mut v =>
         v.col("words", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
-            v.text("title", title, v.style(joystick_doctor.theme.title()))
-            v.text("detail", detail, v.style(joystick_doctor.theme.quiet()))
+            v.text("title", title, v.style(p.title()))
+            v.text("detail", detail, v.style(p.quiet()))
         }
-        let primary = v.style(joystick_doctor.theme.primary())
+        let primary = v.style(p.primary())
         match d.status() {
             .Live => {
                 let label = if d.result is .Some(_) { "Run it again" } else { "Run diagnosis" }
@@ -67,40 +67,40 @@ priv fn header<Msg>(mut v: ui.View<Msg>, d: Diagnosis, send: DiagnosisMsg -> Msg
     }
 }
 
-priv fn result_card<Msg>(mut v: ui.View<Msg>, r: pad_core.Diagnosis) {
-    v.col("result", ui.Box { style: v.style(joystick_doctor.theme.card()), gap: 8.0 }) { mut v =>
-        v.text("label", "Score out of 100", v.style(joystick_doctor.theme.small()))
-        v.text("score", "${r.score}", v.style(joystick_doctor.theme.big()))
+priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, r: pad_core.Diagnosis) {
+    v.col("result", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
+        v.text("label", "Score out of 100", v.style(p.small()))
+        v.text("score", "${r.score}", v.style(p.big()))
         for i in 0..r.advice.len() {
-            v.text("advice$i", advice_text(r.advice[i]), v.style(joystick_doctor.theme.body()))
+            v.text("advice$i", advice_text(r.advice[i]), v.style(p.body()))
         }
     }
 }
 
-priv fn link_card<Msg>(mut v: ui.View<Msg>, now: joystick_doctor.session.Snapshot) {
-    v.col("link", ui.Box { style: v.style(joystick_doctor.theme.card()), gap: 8.0 }) { mut v =>
-        v.text("label", "Connection", v.style(joystick_doctor.theme.small()))
+priv fn link_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, now: joystick_doctor.session.Snapshot) {
+    v.col("link", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
+        v.text("label", "Connection", v.style(p.small()))
         let rate = if now.rate_hz == 0 { "Measuring the read rate" } else { "Read ${now.rate_hz} times a second" }
-        v.text("rate", rate, v.style(joystick_doctor.theme.body()))
-        v.text("packets", "${now.packets} changes received", v.style(joystick_doctor.theme.body()))
+        v.text("rate", rate, v.style(p.body()))
+        v.text("packets", "${now.packets} changes received", v.style(p.body()))
     }
 }
 
-pub fn diagnosis<Msg>(mut v: ui.View<Msg>, d: Diagnosis, send: DiagnosisMsg -> Msg) {
-    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(joystick_doctor.theme.paper()) })
+pub fn diagnosis<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, d: Diagnosis, send: DiagnosisMsg -> Msg) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
     let room_w = v.width() - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
     let room_h = v.height() - 2.0 * PAGE_PAD - HEADER_HEIGHT
     v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
-        header(mut v, d, send)
+        header(mut v, p, d, send)
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
             v.col("pad", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                joystick_doctor.widgets.pad(mut v, "live", d.now.state, room_w, room_h)
+                joystick_doctor.widgets.pad(mut v, p, "live", d.now.state, room_w, room_h)
             }
             v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill, gap: 14.0 }) { mut v =>
-                if d.result is .Some(r) { result_card(mut v, r) }
-                joystick_doctor.widgets.sticks(mut v, "sticks", d.now.state)
-                joystick_doctor.widgets.triggers(mut v, "triggers", d.now.state)
-                if d.now.connected { link_card(mut v, d.now) }
+                if d.result is .Some(r) { result_card(mut v, p, r) }
+                joystick_doctor.widgets.sticks(mut v, p, "sticks", d.now.state)
+                joystick_doctor.widgets.triggers(mut v, p, "triggers", d.now.state)
+                if d.now.connected { link_card(mut v, p, d.now) }
             }
         }
     }

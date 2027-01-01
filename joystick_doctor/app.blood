@@ -9,10 +9,13 @@ priv const MIN_HEIGHT: f32 = 640.0
 @derive(Copy, Eq) pub enum Msg { Tick, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg } }
 
 /// What the window draws. The reader thread never touches it.
-pub struct App { pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {} }
+pub struct App {
+    pub mode: joystick_doctor.theme.Mode = .Light
+    pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {}
+}
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
-    joystick_doctor.screens.diagnosis(mut v, a.diagnosis) { msg => Msg.Diagnosis { msg } }
+    joystick_doctor.screens.diagnosis(mut v, joystick_doctor.theme.Palette.of(a.mode), a.diagnosis) { msg => Msg.Diagnosis { msg } }
 }
 
 priv fn tick(
@@ -27,13 +30,13 @@ priv fn tick(
     }
 }
 
-priv fn window_spec() -> ui.app.WindowSpec {
+priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
     ui.app.WindowSpec {
         kind: .Standard {
             initial_size: ui.Size { w: WIDTH, h: HEIGHT }
             min: .Some(ui.Size { w: MIN_WIDTH, h: MIN_HEIGHT })
         }
-        theme: .Light
+        theme: if mode == .Light { .Light } else { .Dark }
     }
 }
 
@@ -46,8 +49,8 @@ pub fn run(
     defer r.close()
     while r.next(
         mut a,
-        { _a, mut sh => {
-            sh.window_with(.Main, "Joystick Doctor", window_spec())
+        { a, mut sh => {
+            sh.window_with(.Main, "Joystick Doctor", window_spec(a.mode))
             sh.every("live", std.time.millis(16), .Tick)
         } },
         { _w, a, mut v => draw(a, mut v) },

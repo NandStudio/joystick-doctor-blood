@@ -2,7 +2,7 @@ namespace joystick_doctor.widgets
 
 priv fn painted(s: pad_core.PadState) -> u64 {
     let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, ART_W, ART_H), 0)
-    paint_pad(mut c, s, 1.0)
+    paint_pad(mut c, joystick_doctor.theme.Palette.of(.Light), s, 1.0)
     assert c.dropped() == 0
     c.len()
 }

@@ -16,30 +16,30 @@ pub fn circle(mut c: ui.canvas.Ctx, at: ui.canvas.Pt, radius: f32, width: f32, i
     c.arc(at, radius, 0.0, std.f32.TAU, ui.canvas.StrokeStyle { width, ink })
 }
 
-priv fn paint_stick(mut c: ui.canvas.Ctx, x: f32, y: f32) {
+priv fn paint_stick(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, x: f32, y: f32) {
     let mid = ui.canvas.Pt.new(STICK_SIZE * 0.5, STICK_SIZE * 0.5)
     let radius = STICK_SIZE * 0.5 - 10.0
-    let hair = ui.canvas.StrokeStyle { width: 1.0, ink: joystick_doctor.theme.line() }
+    let hair = ui.canvas.StrokeStyle { width: 1.0, ink: p.line }
     c.line(stick_point(mid, radius, -1.0, 0.0), stick_point(mid, radius, 1.0, 0.0), hair)
     c.line(stick_point(mid, radius, 0.0, -1.0), stick_point(mid, radius, 0.0, 1.0), hair)
-    circle(mut c, mid, radius, 2.0, joystick_doctor.theme.line())
+    circle(mut c, mid, radius, 2.0, p.line)
     let at = stick_point(mid, radius, x, y)
-    c.line(mid, at, ui.canvas.StrokeStyle { width: 2.0, ink: joystick_doctor.theme.ink(), caps: ui.CAP_ROUND })
-    disc(mut c, at, 7.0, joystick_doctor.theme.ink())
+    c.line(mid, at, ui.canvas.StrokeStyle { width: 2.0, ink: p.ink, caps: ui.CAP_ROUND })
+    disc(mut c, at, 7.0, p.ink)
 }
 
-priv fn stick<Msg>(mut v: ui.View<Msg>, key: str, name: str, x: f32, y: f32) {
+priv fn stick<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, name: str, x: f32, y: f32) {
     v.col(key, ui.Box { w: .Fixed { pt: STICK_SIZE }, gap: 6.0 }) { mut v =>
-        v.text("name", name, v.style(joystick_doctor.theme.small()))
-        v.canvas("dial", ui.Size { w: STICK_SIZE, h: STICK_SIZE }) { mut c, _ => paint_stick(mut c, x, y) }
-        v.text("value", "${pad_core.signed2(x)}, ${pad_core.signed2(y)}", v.style(joystick_doctor.theme.number()))
+        v.text("name", name, v.style(p.small()))
+        v.canvas("dial", ui.Size { w: STICK_SIZE, h: STICK_SIZE }) { mut c, _ => paint_stick(mut c, p, x, y) }
+        v.text("value", "${pad_core.signed2(x)}, ${pad_core.signed2(y)}", v.style(p.number()))
     }
 }
 
 /// Both sticks: the circle each one moves in and its two numbers.
-pub fn sticks<Msg>(mut v: ui.View<Msg>, key: str, s: pad_core.PadState) {
-    v.row(key, ui.Box { style: v.style(joystick_doctor.theme.card()), justify: .SpaceBetween }) { mut v =>
-        stick(mut v, "left", "Left stick", s.lx, s.ly)
-        stick(mut v, "right", "Right stick", s.rx, s.ry)
+pub fn sticks<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, s: pad_core.PadState) {
+    v.row(key, ui.Box { style: v.style(p.card()), justify: .SpaceBetween }) { mut v =>
+        stick(mut v, p, "left", "Left stick", s.lx, s.ly)
+        stick(mut v, p, "right", "Right stick", s.rx, s.ry)
     }
 }
