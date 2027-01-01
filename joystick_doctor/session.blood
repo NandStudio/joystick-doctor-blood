@@ -96,6 +96,9 @@ pub struct Found {
     pub board: pad_core.Board = .Usual
     /// The mode of DsHidMini for the connected DualShock 3, from 1, or 0.
     pub ps3_mode: u32 = 0
+    /// Someone wants to see the reports of a pad without a map.
+    pub noting: bool = false
+    pub notes: Vec<pad_io.source.Note> = []
     /// Grows each time the list changes.
     pub changes: u32 = 0
 }
@@ -218,6 +221,11 @@ priv fn Reader.step(
         if r.replaced(found) { r.leave(found, measuring); r.find(found, latest) }
         if !r.open { r.find(found, latest) }
         let board = found.with { mut f => f.board }
+        r.source.noting = r.source.family == .Generic && found.with { mut f => f.noting }
+        if r.source.notes.len() > 0 {
+            found.with { mut f => for n in r.source.notes { f.notes.push(n.clone()) } }
+            r.source.notes = []
+        }
         if board != r.board { r.board = board; r.source.number(board.buttons()) }
     }
     r.idle += 1

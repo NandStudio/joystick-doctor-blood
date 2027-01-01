@@ -123,6 +123,23 @@ pub struct Source {
     /// The trigger axis carries both triggers.
     priv shared: bool = false
     priv ports: pad_core.Ps1Ports = pad_core.Ps1Ports.new()
+    /// Notes each report that is different from the ones before, for pads that nobody has mapped yet.
+    pub noting: bool = false
+    pub notes: Vec<Note> = []
+    priv seen: Vec<Vec<u8>> = []
+}
+
+/// A report as it came and what was understood from it.
+@derive(Eq) pub struct Note { pub raw: str, pub read: str }
+
+priv const MOST_NOTES: u64 = 32
+
+priv fn note(mut s: Source, d: [u8], got: pad_core.PadState) {
+    if !s.noting || s.seen.len() >= MOST_NOTES { return }
+    let key = pad_core.trace_key(d, s.layout)
+    for old in s.seen { if old == key { return } }
+    s.seen.push(key)
+    s.notes.push(Note { raw: std.enc.hex_str(d), read: got.line() })
 }
 
 /// More than Windows keeps for a device.
@@ -233,6 +250,7 @@ priv fn Source.listen(mut s: Source, h: pad_io.hid.Handle, wait_ms: i32) -> Poll
         let now = std.perf.now_ns()
         let .Some(got) = parse(mut s, data[0..n.to_u64()], now) else { continue }
         s.heard_ns = now
+        note(mut s, data[0..n.to_u64()], got)
         let before = s.last
         before.at_ns = now
         if got != before { fresh = true }

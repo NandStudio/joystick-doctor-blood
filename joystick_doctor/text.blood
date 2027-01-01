@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff, FailureSaved
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice, Log, LogDetail, LogEmpty, Copy, Clear, LogCopied, LogNotCopied, LogOpen, LogLost, LogVirtualOff, FailureSaved, Debug, DebugWhat, On, Off, Report
 }
 
-pub const KEYS: [Key; 210] = [
+pub const KEYS: [Key; 215] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 210] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff, .FailureSaved
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice, .Log, .LogDetail, .LogEmpty, .Copy, .Clear, .LogCopied, .LogNotCopied, .LogOpen, .LogLost, .LogVirtualOff, .FailureSaved, .Debug, .DebugWhat, .On, .Off, .Report
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -265,6 +265,11 @@ priv fn both(k: Key) -> (str, str) {
         .LogLost => ("The controller was disconnected.", "El mando se desconectó.")
         .LogVirtualOff => ("Virtual controller off.", "Mando virtual apagado.")
         .FailureSaved => ("Details saved in {value}", "Detalles guardados en {value}")
+        .Debug => ("Record the reports of generic controllers", "Registrar los reportes de mandos genéricos")
+        .DebugWhat => ("Writes in the log up to 32 different reports of the controller being read, to send to whoever can add its map.", "Anota en el registro hasta 32 reportes distintos del mando que se lee, para enviarlos a quien pueda agregar su mapa.")
+        .On => ("On", "Sí")
+        .Off => ("Off", "No")
+        .Report => ("Report {value}", "Reporte {value}")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

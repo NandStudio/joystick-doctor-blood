@@ -291,6 +291,19 @@ def main(source, out):
                     values[k] = raw / (32768 if raw < 0 else 32767)
             yield {"vendor": vendor, "product": product, "data": list(data), "shared": shared, "after": mode["kind"] is not None, "out": values}
 
+    def trace_cases():
+        """Reports with what is left of them to tell two apart."""
+        from engine.device import hid_generic, hid_util
+
+        for case in list(layout_cases())[::3]:
+            layout = hid_util.layout_from_descriptor(bytes(case["descriptor"]))
+            for read in case["reads"][:6]:
+                data = bytes(read["data"])
+                yield {"descriptor": case["descriptor"], "report": list(data), "key": list(hid_generic._trace_key(data, layout))}
+        for size in (1, 2, 8, 20):
+            data = bytes(rng.randrange(256) for _ in range(size))
+            yield {"descriptor": [], "report": list(data), "key": list(hid_generic._trace_key(data, None))}
+
     def layout_cases():
         """Descriptors with the readings they give, one after another, since a short report keeps what came before."""
         from engine.device import hid_generic, hid_util
@@ -389,6 +402,7 @@ def main(source, out):
         ("hid", hid_cases()),
         ("layout", layout_cases()),
         ("generic", generic_cases()),
+        ("trace", trace_cases()),
     ):
         lines = ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases)
         (out / f"{name}.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")

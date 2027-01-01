@@ -1,0 +1,33 @@
+namespace pad_core
+
+/// Writes `value` in a field, one bit at a time, and ignores what does not fit in the report.
+priv fn put_bits(mut d: Vec<u8>, start: u64, size: u64, value: u64) {
+    for i in 0..size {
+        let at = start + i
+        if at / 8 >= d.len() { return }
+        let bit = 1u8 << (at % 8).to_u8()
+        if value >> i.to_u32() & 1 != 0 { d[at / 8] = d[at / 8] | bit } else { d[at / 8] = d[at / 8] & ~bit }
+    }
+}
+
+/// The report without what moves all the time, so two with the same buttons count as one.
+pub fn trace_key(d: [u8], layout: Option<HidLayout>) -> Vec<u8> {
+    let out = d.to_vec()
+    let .Some(l) = layout else {
+        // Without a descriptor the first two bytes are usually the left stick.
+        for i in 0..std.num.min(2, out.len()) { out[i] = 0 }
+        return out
+    }
+    for f in l.fields {
+        if f.page != PAGE_DESKTOP { continue }
+        let start = f.offset + (if l.numbered { 8u64 } else { 0 })
+        if f.usage == USE_X || f.usage == USE_Y { put_bits(mut out, start, f.size, 0); continue }
+        if (f.usage == USE_Z || f.usage == USE_RX || f.usage == USE_RY || f.usage == USE_RZ) && f.size >= 8 {
+            if bits_at(out, start, f.size) is .Some(v) {
+                // The nearest 32, so a middle that flickers between 127 and 128 is still one.
+                put_bits(mut out, start, f.size, std.num.min((1u64 << f.size.to_u32()) - 1, (v + 16) / 32 * 32))
+            }
+        }
+    }
+    out
+}

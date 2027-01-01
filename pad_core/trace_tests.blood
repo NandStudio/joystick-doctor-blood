@@ -1,0 +1,14 @@
+namespace pad_core
+
+@derive(std.Json) priv struct TraceRow { descriptor: Vec<u64>, report: Vec<u64>, key: Vec<u64> }
+
+test "two reports count as one exactly when they do in the Python app" {
+    provide { std.sys.SystemFs } {
+        let rows = std.json.decode<Vec<TraceRow>>(std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/trace.json"))?)?
+        assert rows.len() > 100
+        for r in rows {
+            let l = if r.descriptor.is_empty() { Option<HidLayout>.None } else { layout(pad_core.fixture.bytes(r.descriptor)) }
+            assert trace_key(pad_core.fixture.bytes(r.report), l) == pad_core.fixture.bytes(r.key)
+        }
+    }
+}

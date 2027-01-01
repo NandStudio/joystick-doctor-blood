@@ -89,3 +89,16 @@ test "a DualShock 4 is read through its family and its loss is noticed" {
         assert lost
     }
 }
+
+test "a note is taken of each different report, up to a limit and only when asked" {
+    let s = Source { family: .Generic }
+    let state = pad_core.PadState {}
+    note(mut s, [1, 2, 3], state)
+    assert s.notes.len() == 0
+    s.noting = true
+    for third in [3u8, 3, 4] { note(mut s, [third, 9, third], state) }
+    assert s.notes.len() == 2
+    assert s.notes[0].raw == "030903"
+    for i in 0..60 { note(mut s, [0, 0, 0, i.to_u8()], state) }
+    assert s.notes.len() == MOST_NOTES
+}

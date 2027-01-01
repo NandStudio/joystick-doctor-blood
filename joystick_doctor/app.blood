@@ -197,6 +197,8 @@ priv fn tick(
         if f.open != a.pads.open { a.pads.open = f.open.clone() }
     }
     a.diagnosis.own = a.pads.own()
+    let notes: Vec<pad_io.source.Note> = found.with { mut f => { f.noting = a.prefs.debug; let n = f.notes.clone(); if n.len() > 0 { f.notes = [] }; n } }
+    for n in notes { a.event(.Info, joystick_doctor.text.tr_value(a.lang, .Report, "${n.raw}  ${n.read}")) }
     found.with { mut f =>
         if f.descriptor != a.descriptor {
             a.descriptor = f.descriptor.clone()
@@ -280,6 +282,7 @@ pub fn App.set(mut a: App, m: joystick_doctor.screens.SettingsMsg) needs { std.s
     match m {
         .Language { to } => a.prefs.language = to
         .Theme { to } => a.prefs.theme = to
+        .Debug { on } => a.prefs.debug = on
         .OpenFolder => {
             if !pad_io.drivers.open_folder(a.folder) { a.notice = .Some(.FolderFailed) }
             return
