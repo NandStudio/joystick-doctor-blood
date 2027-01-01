@@ -1,0 +1,149 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq, Show) pub enum Knob { Inner, Outer, Curve }
+
+@derive(Copy, Eq)
+pub enum CurvesMsg { Pick { part: pad_core.Part }, Turn { knob: Knob, value: f32 }, FlipX, FlipY, Reset }
+
+pub struct Curves { pub part: pad_core.Part = .LeftStick, pub cal: pad_core.Calibration = pad_core.Calibration {} }
+
+priv const PARTS: [pad_core.Part; 4] = [.LeftStick, .RightStick, .LeftTrigger, .RightTrigger]
+priv const PICKER_HEIGHT: f32 = 58.0
+priv const PLOT_STEPS: u64 = 64
+priv const INNER_RANGE: joystick_doctor.widgets.Range = joystick_doctor.widgets.Range { min: 0.0, max: 0.9 }
+priv const OUTER_RANGE: joystick_doctor.widgets.Range = joystick_doctor.widgets.Range { min: 0.1, max: 1.0 }
+priv const CURVE_RANGE: joystick_doctor.widgets.Range = joystick_doctor.widgets.Range { min: 0.2, max: 4.0 }
+priv const PLOT_PAD: f32 = 10.0
+
+priv fn part_name(l: joystick_doctor.text.Lang, part: pad_core.Part) -> str {
+    match part {
+        .LeftStick => joystick_doctor.text.tr(l, .LeftStick)
+        .RightStick => joystick_doctor.text.tr(l, .RightStick)
+        _ => part.short()
+    }
+}
+
+priv fn turn(knob: Knob, value: f32, mut inner: f32, mut outer: f32, mut curve: f32) {
+    match knob { .Inner => inner = value, .Outer => outer = value, .Curve => curve = value }
+}
+
+pub fn Curves.update(mut c: Curves, m: CurvesMsg) {
+    match m {
+        .Pick { part } => c.part = part
+        .Turn { knob, value } => match c.part {
+            .LeftStick => turn(knob, value, mut c.cal.left.inner, mut c.cal.left.outer, mut c.cal.left.curve)
+            .RightStick => turn(knob, value, mut c.cal.right.inner, mut c.cal.right.outer, mut c.cal.right.curve)
+            .LeftTrigger => turn(knob, value, mut c.cal.lt.inner, mut c.cal.lt.outer, mut c.cal.lt.curve)
+            .RightTrigger => turn(knob, value, mut c.cal.rt.inner, mut c.cal.rt.outer, mut c.cal.rt.curve)
+        }
+        .FlipX => if c.part == .RightStick { c.cal.right.invert_x = !c.cal.right.invert_x } else { c.cal.left.invert_x = !c.cal.left.invert_x }
+        .FlipY => if c.part == .RightStick { c.cal.right.invert_y = !c.cal.right.invert_y } else { c.cal.left.invert_y = !c.cal.left.invert_y }
+        .Reset => match c.part {
+            .LeftStick => c.cal.left = pad_core.StickCal {}
+            .RightStick => c.cal.right = pad_core.StickCal {}
+            .LeftTrigger => c.cal.lt = pad_core.TriggerCal {}
+            .RightTrigger => c.cal.rt = pad_core.TriggerCal {}
+        }
+    }
+}
+
+pub fn Curves.value(c: Curves, knob: Knob) -> f32 {
+    let (inner, outer, curve) = match c.part {
+        .LeftStick => (c.cal.left.inner, c.cal.left.outer, c.cal.left.curve)
+        .RightStick => (c.cal.right.inner, c.cal.right.outer, c.cal.right.curve)
+        .LeftTrigger => (c.cal.lt.inner, c.cal.lt.outer, c.cal.lt.curve)
+        .RightTrigger => (c.cal.rt.inner, c.cal.rt.outer, c.cal.rt.curve)
+    }
+    match knob { .Inner => inner, .Outer => outer, .Curve => curve }
+}
+
+/// What the chosen part sends for a travel from 0 to 1.
+pub fn Curves.output(c: Curves, travel: f32) -> f32 {
+    match c.part {
+        .LeftStick => c.cal.left.shape(travel.to_f64()).to_f32()
+        .RightStick => c.cal.right.shape(travel.to_f64()).to_f32()
+        .LeftTrigger => c.cal.lt.apply(travel)
+        .RightTrigger => c.cal.rt.apply(travel)
+    }
+}
+
+/// How far the chosen part is pushed right now, and what that becomes.
+pub fn Curves.live(c: Curves, s: pad_core.PadState) -> (f32, f32) {
+    let travel = match c.part {
+        .LeftStick => std.f32.hypot(s.lx - c.cal.left.center_x, s.ly - c.cal.left.center_y)
+        .RightStick => std.f32.hypot(s.rx - c.cal.right.center_x, s.ry - c.cal.right.center_y)
+        _ => c.part.trigger(s)
+    }
+    let along = std.f32.clamp(travel, 0.0, 1.0)
+    (along, c.output(along))
+}
+
+priv fn plot_point(size: ui.Size, x: f32, y: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(PLOT_PAD + x * (size.w - 2.0 * PLOT_PAD), size.h - PLOT_PAD - y * (size.h - 2.0 * PLOT_PAD))
+}
+
+priv fn paint_plot(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, size: ui.Size, a: Curves, s: pad_core.PadState) {
+    let hair = ui.canvas.StrokeStyle { width: 1.0, ink: p.line }
+    c.line(plot_point(size, 0.0, 0.0), plot_point(size, 1.0, 0.0), hair)
+    c.line(plot_point(size, 0.0, 0.0), plot_point(size, 0.0, 1.0), hair)
+    let from = plot_point(size, 0.0, a.output(0.0))
+    for i in 1..PLOT_STEPS + 1 {
+        let x = i.to_f32() / PLOT_STEPS.to_f32()
+        let to = plot_point(size, x, a.output(x))
+        c.line(from, to, ui.canvas.StrokeStyle { width: 2.75, ink: p.ink, caps: ui.CAP_ROUND })
+        from = to
+    }
+    let (x, y) = a.live(s)
+    joystick_doctor.widgets.disc(mut c, plot_point(size, x, y), 8.0, p.ink)
+}
+
+priv fn knobs<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, c: Curves, send: CurvesMsg -> Msg
+) {
+    let width = SIDE_WIDTH - 32.0
+    let trigger = c.part == .LeftTrigger || c.part == .RightTrigger
+    let inner = joystick_doctor.text.tr(l, if trigger { .TriggerStart } else { .InnerZone })
+    let outer = joystick_doctor.text.tr(l, if trigger { .TriggerEnd } else { .OuterZone })
+    let gamma = joystick_doctor.text.tr(l, .Gamma)
+    v.col("knobs", ui.Box { style: v.style(p.card()), gap: 12.0 }) { mut v =>
+        joystick_doctor.widgets.slider(mut v, p, "inner", inner, c.value(.Inner), INNER_RANGE, width) { value => send(.Turn { knob: .Inner, value }) }
+        joystick_doctor.widgets.slider(mut v, p, "outer", outer, c.value(.Outer), OUTER_RANGE, width) { value => send(.Turn { knob: .Outer, value }) }
+        joystick_doctor.widgets.slider(mut v, p, "curve", gamma, c.value(.Curve), CURVE_RANGE, width) { value => send(.Turn { knob: .Curve, value }) }
+        if !trigger {
+            let cal = if c.part == .RightStick { c.cal.right } else { c.cal.left }
+            joystick_doctor.widgets.switch(mut v, p, l, "flip_x", joystick_doctor.text.tr(l, .InvertX), cal.invert_x, send(.FlipX))
+            joystick_doctor.widgets.switch(mut v, p, l, "flip_y", joystick_doctor.text.tr(l, .InvertY), cal.invert_y, send(.FlipY))
+        }
+        joystick_doctor.widgets.quiet(mut v, p, "reset", joystick_doctor.text.tr(l, .ResetPart), send(.Reset))
+    }
+}
+
+pub fn curves<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, area: ui.Size, c: Curves
+    now: joystick_doctor.session.Snapshot, send: CurvesMsg -> Msg
+) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    let plot = ui.Size {
+        w: area.w - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP - 32.0
+        h: area.h - 2.0 * PAGE_PAD - HEADER_HEIGHT - PICKER_HEIGHT - 80.0
+    }
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.col("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: 6.0 }) { mut v =>
+            v.text("title", joystick_doctor.text.tr(l, .Curves), v.style(p.title()))
+            v.text("detail", joystick_doctor.text.tr(l, .CurvesDetail), v.style(p.quiet()))
+        }
+        v.row("picker", ui.Box { h: .Fixed { pt: PICKER_HEIGHT }, gap: 8.0 }) { mut v =>
+            for part in PARTS {
+                joystick_doctor.widgets.choice(mut v, p, part.short(), part_name(l, part), part == c.part, send(.Pick { part }))
+            }
+        }
+        v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
+            v.col("plot", ui.Box { style: v.style(p.card()), gap: 6.0 }) { mut v =>
+                v.text("out", joystick_doctor.text.tr(l, .Output), v.style(p.small()))
+                v.canvas("art", plot) { mut g, _ => paint_plot(mut g, p, plot, c, now.state) }
+                v.text("in", joystick_doctor.text.tr(l, .Input), v.style(p.small()))
+            }
+            v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill }) { mut v => knobs(mut v, p, l, c, send) }
+        }
+    }
+}

@@ -1,0 +1,55 @@
+namespace joystick_doctor.widgets
+
+pub const SLIDER_STEP: f32 = 0.01
+priv const THUMB: f32 = 18.0
+priv const SLIDER_H: f32 = 28.0
+
+@derive(Copy) pub struct Range { pub min: f32, pub max: f32 }
+
+/// The closest whole step inside the range.
+pub fn Range.snap(r: Range, x: f32) -> f32 {
+    std.f32.clamp((std.f64.round(x.to_f64() * 100.0) / 100.0).to_f32(), r.min, r.max)
+}
+
+pub fn Range.ratio(r: Range, x: f32) -> f32 { (std.f32.clamp(x, r.min, r.max) - r.min) / (r.max - r.min) }
+
+priv fn paint_slider(mut c: ui.canvas.Ctx, p: joystick_doctor.theme.Palette, width: f32, ratio: f32) {
+    let y = SLIDER_H * 0.5
+    let edge = THUMB * 0.5
+    let at = edge + (width - THUMB) * ratio
+    c.line(ui.canvas.Pt.new(edge, y), ui.canvas.Pt.new(width - edge, y), ui.canvas.StrokeStyle { width: 2.0, ink: p.line, caps: ui.CAP_ROUND })
+    c.line(ui.canvas.Pt.new(edge, y), ui.canvas.Pt.new(at, y), ui.canvas.StrokeStyle { width: 4.0, ink: p.ink, caps: ui.CAP_ROUND })
+    disc(mut c, ui.canvas.Pt.new(at, y), edge, p.ink)
+}
+
+/// A named value that moves by dragging or with the arrow, Page, Home and End keys.
+pub fn slider<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, label: str, value: f32, range: Range, width: f32
+    send: f32 -> Msg
+) {
+    v.col(key, ui.Box { w: .Fixed { pt: width }, gap: 2.0 }) { mut v =>
+        v.row("head", ui.Box { justify: .SpaceBetween }) { mut v =>
+            v.text("label", label, v.style(p.small()))
+            v.text("value", pad_core.plain2(value), v.style(p.number()))
+        }
+        let ring = ui.Style { radius: 8.0, focus_for: v.scope_id().child("track") }
+        v.stack("track", ui.Box { style: v.style(ring), h: .Fixed { pt: SLIDER_H } }) { mut v =>
+            v.canvas("art", ui.Size { w: width, h: SLIDER_H }) { mut c, _ => paint_slider(mut c, p, width, range.ratio(value)) }
+        }
+        v.on_click(send(value))
+        v.describe_label(label)
+        v.describe_range(value, range.min, range.max, true, true)
+        v.on_drag() { ev =>
+            if ev.kind is .Cancel { return .None }
+            let along = (ev.x - ev.rect.x - THUMB * 0.5) / (ev.rect.w - THUMB)
+            .Some(send(range.snap(range.min + std.f32.clamp(along, 0.0, 1.0) * (range.max - range.min))))
+        }
+        let keys: [(ui.KeyIn, f32); 6] = [
+            (.Left, -SLIDER_STEP), (.Down, -SLIDER_STEP), (.Right, SLIDER_STEP), (.Up, SLIDER_STEP)
+            (.PageDown, -10.0 * SLIDER_STEP), (.PageUp, 10.0 * SLIDER_STEP)
+        ]
+        for (k, by) in keys { v.on_key(k, ui.Mods {}, send(range.snap(value + by))) }
+        v.on_key(.Home, ui.Mods {}, send(range.min))
+        v.on_key(.End, ui.Mods {}, send(range.max))
+    }
+}

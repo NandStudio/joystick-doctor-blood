@@ -68,7 +68,9 @@ test "the whole screen follows the language" {
     assert !text.contains("Triggers")
 }
 
-priv fn mark_start(mut a: App, move m: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+priv fn act(mut a: App, move m: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if m is .Curves { msg } { a.curves.update(msg) }
+    if m is .Go { to } { a.go(to, mut cmds) }
     if m == (Msg.Diagnosis { msg: .Start }) { a.diagnosis.phase = .Some(.Rest) }
     cmds
 }
@@ -97,13 +99,13 @@ test "Tab reaches every screen and the main button, and Enter presses it" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     for s in joystick_doctor.screens.SCREENS {
-        w.input_with(mut a, .Key { key: .Tab }, draw, mark_start)
+        w.input_with(mut a, .Key { key: .Tab }, draw, act)
         assert w.eph.focus == s.entry()
         assert focus_ring(mut w, a, mut sh) >= 1.5
     }
-    w.input_with(mut a, .Key { key: .Tab }, draw, mark_start)
+    w.input_with(mut a, .Key { key: .Tab }, draw, act)
     assert focus_ring(mut w, a, mut sh) >= 1.5
-    w.input_with(mut a, .Key { key: .Enter }, draw, mark_start)
+    w.input_with(mut a, .Key { key: .Enter }, draw, act)
     assert a.diagnosis.phase == Option.Some(pad_core.Phase.Rest)
 }
 
@@ -114,4 +116,56 @@ test "only the open screen is marked as chosen" {
     let chosen: u32 = 0
     for m in w.slab.v.decl.marks { if m.extra == ui.engine.MARK_RADIO && m.flags == ui.CHECKED { chosen += 1 } }
     assert chosen == 1
+}
+
+/// Presses a key and shows the next frame, as the window does.
+priv fn press(mut w: ui.Scene<Msg>, mut a: App, mut sh: ui.Window, key: ui.KeyIn) {
+    w.input_with(mut a, .Key { key }, draw, act)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+}
+
+test "a slider moves by one hundredth with the arrows and bends the plotted point" {
+    let a = App { at: .Curves, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    let (x, before) = a.curves.live(a.diagnosis.now.state)
+    for _ in 0..7 { press(mut w, mut a, mut sh, .Tab) }
+    assert focus_ring(mut w, a, mut sh) >= 1.5
+    press(mut w, mut a, mut sh, .Right)
+    assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
+    let (same_x, after) = a.curves.live(a.diagnosis.now.state)
+    assert same_x == x
+    assert after < before
+    press(mut w, mut a, mut sh, .Left)
+    assert pad_core.plain2(a.curves.cal.left.inner) == "0.10"
+    press(mut w, mut a, mut sh, .End)
+    assert pad_core.plain2(a.curves.cal.left.inner) == "0.90"
+}
+
+test "dragging a slider sets the value under the pointer" {
+    let a = App { at: .Curves }
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    for _ in 0..7 { press(mut w, mut a, mut sh, .Tab) }
+    let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
+    let r = w.slab.shown.presented[i]
+    let y = r.y + r.h * 0.5
+    w.input_with(mut a, .Down { x: r.x + 20.0, y }, draw, act)
+    w.input_with(mut a, .Move { x: r.x + r.w * 0.5, y }, draw, act)
+    w.input_with(mut a, .Up { x: r.x + r.w * 0.5, y }, draw, act)
+    assert pad_core.plain2(a.curves.cal.left.inner) == "0.45"
+}
+
+test "the arrows go round the sidebar" {
+    let a = App {}
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    press(mut w, mut a, mut sh, .Tab)
+    press(mut w, mut a, mut sh, .Down)
+    assert a.at == .Curves
+    press(mut w, mut a, mut sh, .Down)
+    assert a.at == .Diagnosis
 }

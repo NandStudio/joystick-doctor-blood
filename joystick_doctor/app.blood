@@ -6,7 +6,7 @@ priv const MIN_WIDTH: f32 = 960.0
 priv const MIN_HEIGHT: f32 = 640.0
 
 @derive(Copy, Eq) pub enum Win { Main }
-@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg } }
+@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg } }
 
 /// What the window draws. The reader thread never touches it.
 pub struct App {
@@ -14,6 +14,7 @@ pub struct App {
     pub mode: joystick_doctor.theme.Mode = .Light
     pub at: joystick_doctor.screens.Screen = .Diagnosis
     pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {}
+    pub curves: joystick_doctor.screens.Curves = joystick_doctor.screens.Curves {}
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
@@ -26,10 +27,17 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
             joystick_doctor.screens.sidebar(mut v, p, a.lang, a.diagnosis.now, a.at) { to => Msg.Go { to } }
             match a.at {
                 .Diagnosis => joystick_doctor.screens.diagnosis(mut v, p, a.lang, area, a.diagnosis) { msg => Msg.Diagnosis { msg } }
+                .Curves => joystick_doctor.screens.curves(mut v, p, a.lang, area, a.curves, a.diagnosis.now) { msg => Msg.Curves { msg } }
             }
         }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now)
     }
+}
+
+/// Opens a screen and leaves the keyboard on its sidebar entry.
+pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<Msg>) {
+    a.at = to
+    cmds.focus(to.entry())
 }
 
 priv fn tick(
@@ -76,7 +84,8 @@ pub fn run(
         { _w, a, mut v => draw(a, mut v) },
         { mut a, move msg, mut cmds => match msg {
             .Tick => tick(mut a, latest, run)
-            .Go { to } => { a.at = to; cmds.focus(to.entry()) }
+            .Go { to } => a.go(to, mut cmds)
+            .Curves { msg } => a.curves.update(msg)
             .Diagnosis { msg } => match msg {
                 .Start => {
                     a.diagnosis.result = .None

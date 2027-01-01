@@ -10,15 +10,17 @@ pub enum Key {
     RunDiagnosis, RunAgain, Cancel, Score
     RestAgain, NoChange, Deadzone, Recenter, ShortRange, ShortTrigger
     LeftStick, RightStick, Triggers, MeasuringRate, ReadRate, Changes
+    Curves, CurvesDetail, InnerZone, OuterZone, Gamma, TriggerStart, TriggerEnd, InvertX, InvertY, ResetPart, Input, Output, Yes, No
 }
 
-pub const KEYS: [Key; 30] = [
+pub const KEYS: [Key; 44] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
     .RunDiagnosis, .RunAgain, .Cancel, .Score
     .RestAgain, .NoChange, .Deadzone, .Recenter, .ShortRange, .ShortTrigger
     .LeftStick, .RightStick, .Triggers, .MeasuringRate, .ReadRate, .Changes
+    .Curves, .CurvesDetail, .InnerZone, .OuterZone, .Gamma, .TriggerStart, .TriggerEnd, .InvertX, .InvertY, .ResetPart, .Input, .Output, .Yes, .No
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -53,6 +55,20 @@ priv fn both(k: Key) -> (str, str) {
         .MeasuringRate => ("Measuring the read rate", "Midiendo la frecuencia de lectura")
         .ReadRate => ("Read {value} times a second", "Se lee {value} veces por segundo")
         .Changes => ("Changes received: {value}", "Cambios recibidos: {value}")
+        .Curves => ("Deadzone and curves", "Zona muerta y curvas")
+        .CurvesDetail => ("How far you push, and what the game receives.", "Cuánto empujas y qué recibe el juego.")
+        .InnerZone => ("Inner deadzone", "Zona muerta interior")
+        .OuterZone => ("Outer deadzone", "Zona muerta exterior")
+        .Gamma => ("Curve (1.00 is a straight line)", "Curva (1.00 es una línea recta)")
+        .TriggerStart => ("Starts at", "Empieza en")
+        .TriggerEnd => ("Reaches the maximum at", "Llega al máximo en")
+        .InvertX => ("Invert horizontal", "Invertir horizontal")
+        .InvertY => ("Invert vertical", "Invertir vertical")
+        .ResetPart => ("Restore these values", "Restaurar estos valores")
+        .Input => ("Input", "Entrada")
+        .Output => ("Output", "Salida")
+        .Yes => ("Yes", "Sí")
+        .No => ("No", "No")
     }
 }
 

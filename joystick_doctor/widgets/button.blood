@@ -5,3 +5,33 @@ pub fn primary<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: 
     let style = p.primary().with_focus_for(v.scope_id().child(key))
     v.button_styled(key, label, v.style(style), move msg)
 }
+
+/// A button without fill, for what matters less.
+pub fn quiet<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, label: str, move msg: Msg) {
+    let style = p.choice(false).with_focus_for(v.scope_id().child(key))
+    v.button_styled(key, label, v.style(style), move msg)
+}
+
+/// One of several options of which only one is chosen.
+pub fn choice<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, label: str, chosen: bool, move msg: Msg
+) {
+    let style = p.choice(chosen).with_focus_for(v.scope_id().child(key))
+    v.button_styled(key, label, v.style(style), move msg)
+    v.describe_radio(chosen)
+}
+
+/// A setting that is on or off, with the answer in words.
+pub fn switch<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, key: str, label: str, on: bool
+    move msg: Msg
+) {
+    let style = p.entry(false).with_focus_for(v.scope_id().child(key))
+    v.row(key, ui.Box { style: v.style(style), h: .Fixed { pt: 40.0 }, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.text("label", label, v.style(p.item()))
+        v.text("state", joystick_doctor.text.tr(l, if on { .Yes } else { .No }), v.style(p.strong()))
+    }
+    v.on_click(move msg)
+    v.describe_label(label)
+    v.describe_switch(on)
+}

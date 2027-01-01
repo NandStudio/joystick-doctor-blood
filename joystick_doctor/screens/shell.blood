@@ -3,14 +3,14 @@ namespace joystick_doctor.screens
 pub const SIDEBAR_WIDTH: f32 = 218.0
 pub const STATUS_HEIGHT: f32 = 34.0
 
-@derive(Copy, Eq, Show) pub enum Screen { Diagnosis }
+@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Curves }
 
-pub const SCREENS: [Screen; 1] = [.Diagnosis]
+pub const SCREENS: [Screen; 2] = [.Diagnosis, .Curves]
 
-pub fn Screen.key(s: Screen) -> str { match s { .Diagnosis => "diagnosis" } }
+pub fn Screen.key(s: Screen) -> str { match s { .Diagnosis => "diagnosis", .Curves => "curves" } }
 
 pub fn Screen.name(s: Screen, l: joystick_doctor.text.Lang) -> str {
-    joystick_doctor.text.tr(l, match s { .Diagnosis => .Diagnosis })
+    joystick_doctor.text.tr(l, match s { .Diagnosis => .Diagnosis, .Curves => .Curves })
 }
 
 /// The screen `by` places further down the sidebar, going round at the ends.

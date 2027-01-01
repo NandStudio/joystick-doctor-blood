@@ -85,6 +85,16 @@ pub fn Palette.entry(p: Palette, chosen: bool) -> ui.Style {
     }
 }
 
+/// A small button: filled when it is the chosen option.
+pub fn Palette.choice(p: Palette, chosen: bool) -> ui.Style {
+    ui.Style {
+        bg: .Some(if chosen { p.ink } else { p.surface }), hover_bg: .Some(if chosen { p.ink_pressed } else { p.hover })
+        pressed_bg: .Some(if chosen { p.ink_pressed } else { p.hover }), color: .Some(if chosen { p.paper } else { p.ink })
+        border: .Some(p.line), border_w: p.edge, radius: 16.0, pad: ui.Insets.xy(14.0, 9.0)
+        font: ui.Font { size_pt: 14.0, face: if chosen { STRONG_FACE } else { BODY_FACE } }
+    }
+}
+
 /// The one filled button of a screen.
 pub fn Palette.primary(p: Palette) -> ui.Style {
     ui.Style {
