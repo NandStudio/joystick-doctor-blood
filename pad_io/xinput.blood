@@ -16,6 +16,7 @@ pub struct RawState { packet: u32 = 0, pad: RawPad = RawPad {} }
 
 pub shareable extern service XInput {
     fn state(slot: u32, mut out: RawState) -> u32 = "jd_xinput_state"
+    fn id(slot: u32) -> u32 = "jd_xinput_id"
 }
 
 pub const SLOTS: u32 = 4
@@ -40,6 +41,12 @@ pub fn poll(slot: u32, at_ns: u64) -> Option<Reading> needs { XInput } {
 
 pub fn read(slot: u32, at_ns: u64) -> Option<pad_core.PadState> needs { XInput } {
     if poll(slot, at_ns) is .Some(r) { .Some(r.state) } else { .None }
+}
+
+/// The USB vendor and product of the pad in `slot`, zeros when Windows does not say.
+pub fn usb_id(slot: u32) -> (u32, u32) needs { XInput } {
+    let id = XInput.id(slot)
+    (id >> 16, id & 0xFFFF)
 }
 
 /// Which of the four slots have a pad.

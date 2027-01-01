@@ -21,6 +21,13 @@ pub struct App {
     pub calibration: joystick_doctor.screens.CalibrationView = joystick_doctor.screens.CalibrationView {}
     pub remap: joystick_doctor.screens.Remap = joystick_doctor.screens.Remap {}
     pub system: joystick_doctor.screens.System = joystick_doctor.screens.System {}
+    /// Where profiles are kept. Empty when there is nowhere to keep them.
+    pub folder: str = ""
+    pub profile: pad_core.Profile = pad_core.Profile {}
+    /// The profile belongs to a pad and may be saved.
+    pub owned: bool = false
+    pub notice: Option<joystick_doctor.text.Key> = .None
+    priv changed_ns: u64 = 0
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
@@ -41,7 +48,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
             }
         }
-        joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now)
+        joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now, a.notice)
     }
 }
 
@@ -51,11 +58,43 @@ pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<
     cmds.focus(to.entry())
 }
 
+/// Waits for the hand to rest before writing, since a slider changes many times a second.
+priv const SAVE_AFTER_NS: u64 = 600000000
+
+priv fn App.changed(mut a: App) { a.changed_ns = std.perf.now_ns() }
+
+/// Saves what changed since the last time.
+pub fn App.keep(mut a: App) needs { std.sys.Fs } {
+    if a.changed_ns == 0 || !a.owned || a.folder.is_empty() { return }
+    a.changed_ns = 0
+    a.profile.cal = a.curves.cal
+    a.profile.rules = a.remap.rules.clone()
+    try { joystick_doctor.files.save_profile(a.folder, a.profile)? } catch { std.sys.IoError { .. } => a.notice = .Some(.ProfileUnsaved) }
+}
+
+/// Brings the profile of the pad that was just connected.
+priv fn App.meet(mut a: App, key: pad_core.ProfileKey, output: std.sync.Mutex<joystick_doctor.session.Output>) needs { std.sys.Fs } {
+    a.keep()
+    // What was prepared before any pad was connected becomes the profile of a pad without one.
+    let prepared = a.changed_ns != 0 && a.profile.key.backend.is_empty()
+    let loaded = joystick_doctor.files.load_profile(a.folder, key)
+    a.owned = !(loaded is .Unreadable)
+    a.notice = match loaded { .Damaged => .Some(.ProfileDamaged), .Unreadable => .Some(.ProfileUnread), _ => .None }
+    if loaded is .Missing && prepared { a.profile.key = key.clone(); return }
+    a.changed_ns = 0
+    a.profile = match move loaded { .Found { profile } => profile, _ => pad_core.Profile { key: key.clone() } }
+    a.curves.cal = a.profile.cal
+    a.remap = joystick_doctor.screens.Remap { rules: a.profile.rules.clone() }
+    output.with { mut o => o.set_rules(a.remap.rules) }
+}
+
 priv fn tick(
     mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>
-) needs { pad_io.drivers.Drivers } {
+) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
     a.diagnosis.now = joystick_doctor.session.look(latest)
+    if a.diagnosis.now.connected && a.diagnosis.now.key() != a.profile.key { a.meet(a.diagnosis.now.key(), output) }
+    if a.changed_ns != 0 && std.perf.now_ns() - a.changed_ns > SAVE_AFTER_NS { a.keep() }
     output.with { mut o =>
         o.cal = a.curves.cal
         a.system.wanted = o.wanted
@@ -76,7 +115,7 @@ priv fn tick(
 
 priv fn calibrate(
     mut a: App, m: joystick_doctor.screens.CalibrationMsg, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
-) {
+) needs { pad_io.clock.WallClock } {
     measuring.with { mut shared =>
         match m {
             .Start => {
@@ -88,6 +127,9 @@ priv fn calibrate(
             .Next => if shared.guide.advance() == .Done {
                 a.curves.cal = shared.guide.apply(a.curves.cal)
                 a.calibration.finished = true
+                a.profile.summary = shared.guide.summary()
+                a.profile.measured_at = pad_io.clock.now_text()
+                a.changed()
                 shared.guide.stop()
             }
         }
@@ -99,7 +141,7 @@ pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, mut cmds: ui.Cmds<Msg>
-) needs { pad_io.drivers.Drivers } {
+) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
     match msg {
         .Tick => tick(mut a, latest, measuring, output)
         .Go { to } => {
@@ -107,9 +149,15 @@ pub fn App.update(
             a.calibration.active = false
             a.go(to, mut cmds)
         }
-        .Curves { msg } => a.curves.update(msg)
+        .Curves { msg } => {
+            a.curves.update(msg)
+            if !(msg is .Pick { .. }) { a.changed() }
+        }
         .Calibration { msg } => calibrate(mut a, msg, measuring)
-        .Remap { msg } => if a.remap.update(msg) { output.with { mut o => o.set_rules(a.remap.rules) } }
+        .Remap { msg } => if a.remap.update(msg) {
+            output.with { mut o => o.set_rules(a.remap.rules) }
+            a.changed()
+        }
         .System { msg } => match msg {
             .Turn { on } => {
                 output.with { mut o => { o.wanted = on; if on { o.status = .Off } } }
@@ -142,9 +190,9 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 pub fn run(
     latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>,
-    lang: joystick_doctor.text.Lang, fonts: Option<str>
-) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers } {
-    let a = App { lang }
+    lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str
+) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
+    let a = App { lang, folder: folder.clone() }
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
     if fonts is .Some(folder) {
@@ -161,5 +209,6 @@ pub fn run(
         { _w, a, mut v => draw(a, mut v) },
         { mut a, move msg, mut cmds => a.update(msg, latest, measuring, output, mut cmds) },
     ) { }
+    a.keep()
     r.open_error_count() == 0
 }

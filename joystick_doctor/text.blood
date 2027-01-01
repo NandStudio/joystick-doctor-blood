@@ -22,10 +22,11 @@ pub enum Key {
     Remap, RemapDetail, AddRule, NoRules, RuleLine, RuleHold,
     PressedNow, Edit, Remove, RemoveAll, RuleTitle, RuleDetail,
     RuleSources, RuleDest, RuleSwitch, AlwaysOn, SaveRule,
-    NoSource, NoDest, Up, Down, Left, Right
+    NoSource, NoDest, Up, Down, Left, Right,
+    ProfileDamaged, ProfileUnread, ProfileUnsaved
 }
 
-pub const KEYS: [Key; 117] = [
+pub const KEYS: [Key; 120] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -44,7 +45,8 @@ pub const KEYS: [Key; 117] = [
     .Remap, .RemapDetail, .AddRule, .NoRules, .RuleLine, .RuleHold,
     .PressedNow, .Edit, .Remove, .RemoveAll, .RuleTitle, .RuleDetail,
     .RuleSources, .RuleDest, .RuleSwitch, .AlwaysOn, .SaveRule,
-    .NoSource, .NoDest, .Up, .Down, .Left, .Right
+    .NoSource, .NoDest, .Up, .Down, .Left, .Right,
+    .ProfileDamaged, .ProfileUnread, .ProfileUnsaved
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -98,7 +100,7 @@ priv fn both(k: Key) -> (str, str) {
         .Calibration => ("Calibration", "Calibración")
         .CalibrationDetail => ("Five steps, about two minutes.", "Cinco pasos, unos dos minutos.")
         .ConnectToCalibrate => ("Connect a controller to calibrate it.", "Conecta un mando para calibrarlo.")
-        .InUse => ("Calibration in use until you close the app.", "Calibración en uso hasta que cierres la app.")
+        .InUse => ("Calibration saved for this controller.", "Calibración guardada para este mando.")
         .CalibrateThis => ("Calibrate this controller", "Calibrar este mando")
         .StepOf => ("Step {value} of 5", "Paso {value} de 5")
         .Next => ("Next", "Siguiente")
@@ -162,6 +164,9 @@ priv fn both(k: Key) -> (str, str) {
         .SaveRule => ("Save the rule", "Guardar la regla")
         .NoSource => ("Choose at least one button to press.", "Elige al menos un botón que pulsar.")
         .NoDest => ("Choose the button the game receives.", "Elige el botón que recibe el juego.")
+        .ProfileDamaged => ("The profile of this controller was damaged. The file was set aside and the default values are in use.", "El perfil de este mando estaba dañado. El archivo se apartó y se usan los valores de fábrica.")
+        .ProfileUnread => ("The profile of this controller could not be opened. Your changes will not be saved.", "No se pudo abrir el perfil de este mando. Tus cambios no se guardarán.")
+        .ProfileUnsaved => ("The profile could not be saved.", "No se pudo guardar el perfil.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

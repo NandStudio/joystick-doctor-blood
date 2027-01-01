@@ -1,0 +1,12 @@
+namespace pad_io.clock
+
+pub shareable extern service WallClock {
+    fn local(mut out: [u8]) -> std.ffi.CSize = "jd_local_time"
+}
+
+/// The time on the user's clock, as 2027-01-31T18:05:09.
+pub fn now_text() -> str needs { WallClock } {
+    let out: Vec<u8> = std.Vec.filled(19, 0u8)
+    if WallClock.local(mut out).to_u64() != 19 { return "" }
+    std.text.from_utf8_lossy(out)
+}

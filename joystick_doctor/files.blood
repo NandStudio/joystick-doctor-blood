@@ -1,0 +1,30 @@
+namespace joystick_doctor.files
+
+pub enum Loaded {
+    Missing
+    Found { profile: pad_core.Profile }
+    /// The file made no sense and was set aside with `.bad` at the end.
+    Damaged
+    /// The file is there but could not be opened or set aside, so it must not be replaced.
+    Unreadable
+}
+
+pub fn profile_path(folder: str, key: pad_core.ProfileKey) -> str { "$folder\\profiles\\${key.name()}.json" }
+
+pub fn load_profile(folder: str, key: pad_core.ProfileKey) -> Loaded needs { std.sys.Fs } {
+    let path = profile_path(folder, key)
+    if !(std.sys.Fs.exists(path) ?? true) { return .Missing }
+    let bytes = try { std.sys.Fs.read_os(std.path.OsPath.from_str(path))? } catch { std.sys.IoError { .. } => return .Unreadable }
+    try {
+        let profile = pad_core.Profile.decode(std.text.from_utf8_lossy(bytes))?
+        profile.key = key.clone()
+        return .Found { profile }
+    } catch { pad_core.BadProfile { .. } => { } }
+    try { std.sys.Fs.rename(path, "$path.bad")?; .Damaged } catch { std.sys.IoError { .. } => .Unreadable }
+}
+
+/// Writes beside the old file, flushes, and then takes its place.
+pub fn save_profile(folder: str, p: pad_core.Profile) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$folder\\profiles")?
+    std.sys.Fs.write_durable(profile_path(folder, p.key), std.bytes.of_str(p.encode()), .Ordered)?
+}

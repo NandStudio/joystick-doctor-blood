@@ -184,3 +184,23 @@ pub fn Guide.apply(g: Guide, base: Calibration) -> Calibration {
         rt: TriggerCal { outer: outer_from(g.rt.to_f64(), base.rt.inner.to_f64()), ..base.rt }
     }
 }
+
+priv fn short_name(b: Button) -> str {
+    match b { .DpadUp => "Up", .DpadDown => "Down", .DpadLeft => "Left", .DpadRight => "Right", _ => b.name() }
+}
+
+/// The whole calibration in one line, as the Python app stores it.
+pub fn Guide.summary(g: Guide) -> str {
+    let rest = g.quiet()
+    let (lx, ly, drift) = steadiness(rest, .LeftStick)
+    let (rx, ry, _) = steadiness(rest, .RightStick)
+    let out = "LS ${signed2(lx.to_f32())},${signed2(ly.to_f32())} RS ${signed2(rx.to_f32())},${signed2(ry.to_f32())} drift ${fixed(drift.to_f32(), 3)} "
+    out.push("radius L ${plain2(g.left.peak.to_f32())} R ${plain2(g.right.peak.to_f32())} LT ${plain2(g.lt)} RT ${plain2(g.rt)}")
+    let between = " doubtful "
+    for b in BUTTONS {
+        if g.doubtful() & b.bit() == 0 { continue }
+        out.push("$between${short_name(b)}")
+        between = ", "
+    }
+    out
+}

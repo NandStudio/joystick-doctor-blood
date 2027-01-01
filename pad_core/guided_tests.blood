@@ -3,7 +3,7 @@ namespace pad_core
 @derive(std.Json) priv struct GuideRow {
     samples: Vec<Vec<f64>>, phase: str, line: str, values: Vec<f64>, answer: str, error: str
 }
-@derive(std.Json) priv struct GuideCase { steps: Vec<GuideRow>, doubtful: Vec<u64>, cal: CalRow }
+@derive(std.Json) priv struct GuideCase { steps: Vec<GuideRow>, doubtful: Vec<u64>, summary: str, cal: CalRow }
 
 priv fn python_line(r: GuideReading) -> (str, Vec<f32>) {
     match r {
@@ -49,6 +49,7 @@ test "the guided calibration agrees with the Python engine" {
             let missing: u32 = 0
             for i in c.doubtful { missing |= BUTTONS[i].bit() }
             assert g.doubtful() == missing
+            assert g.summary() == c.summary
             assert same_cal(g.apply(Calibration {}), c.cal)
         }
     }

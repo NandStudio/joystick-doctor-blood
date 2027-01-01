@@ -1,0 +1,25 @@
+namespace joystick_doctor.files
+
+priv fn key() -> pad_core.ProfileKey { pad_core.ProfileKey { backend: "xinput", vendor: 0x046D, product: 0xC21D } }
+
+test "a saved profile comes back" {
+    provide { std.sys.MemFs } {
+        assert load_profile("data", key()) is .Missing
+        let p = pad_core.Profile { key: key() }
+        p.cal.left.inner = 0.2
+        save_profile("data", p)?
+        let .Found { profile } = load_profile("data", key()) else { assert false; return }
+        assert profile.cal.left.inner == 0.2
+    }
+}
+
+test "a damaged profile is set aside and not lost" {
+    provide { std.sys.MemFs } {
+        save_profile("data", pad_core.Profile { key: key() })?
+        let path = profile_path("data", key())
+        std.sys.Fs.write_atomic(path, std.bytes.of_str("{\"calibration\": {\"le"))?
+        assert load_profile("data", key()) is .Damaged
+        assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("$path.bad"))? == "{\"calibration\": {\"le"
+        assert load_profile("data", key()) is .Missing
+    }
+}

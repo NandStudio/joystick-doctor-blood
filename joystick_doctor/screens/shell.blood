@@ -60,6 +60,7 @@ pub fn sidebar<Msg>(
 
 pub fn status_bar<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.session.Snapshot
+    notice: Option<joystick_doctor.text.Key>
 ) {
     let bar = v.style(p.bar(ui.Insets.xy(22.0, 0.0)))
     v.row("status", ui.Box { style: bar, h: .Fixed { pt: STATUS_HEIGHT }, gap: 24.0, align: .Center }) { mut v =>
@@ -70,6 +71,10 @@ pub fn status_bar<Msg>(
         } else {
             v.text("rate", joystick_doctor.text.tr_value(l, .ReadRate, "${now.rate_hz}"), v.style(p.small()))
             v.text("packets", joystick_doctor.text.tr_value(l, .Changes, "${now.packets}"), v.style(p.small()))
+        }
+        if notice is .Some(k) {
+            v.text("notice", joystick_doctor.text.tr(l, k), v.style(p.strong()))
+            v.describe_live_polite()
         }
     }
 }

@@ -34,7 +34,7 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
     } catch { std.sys.IoError { .. } => .None }
 }
 
-priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>) -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
+priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str) -> bool needs { std.tasks.Tasks, std.sys.Fs, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -42,7 +42,7 @@ priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>) -> bool
     let opened = false
     scope {
         let reader = fork { joystick_doctor.session.read_loop(latest, measuring, output, control)? }
-        opened = joystick_doctor.app.run(latest, measuring, output, lang, fonts)
+        opened = joystick_doctor.app.run(latest, measuring, output, lang, fonts, folder)
         control.stop()
         let _ = reader.join()
     }
@@ -59,11 +59,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.fonts.Fonts, pad_io.language.Language, std.sys.SystemFs, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, std.sys.SystemFs, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0
         }
-        if open_window(if pad_io.language.is_spanish() { .Es } else { .En }, font_folder()) { 0 } else { 1 }
+        if open_window(if pad_io.language.is_spanish() { .Es } else { .En }, font_folder(), data_folder() ?? "") { 0 } else { 1 }
     }
 }

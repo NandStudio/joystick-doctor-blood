@@ -12,6 +12,8 @@ pub struct Snapshot {
     /// Time between the last two new packets.
     pub gap_ns: u64 = 0
     pub slot: u32 = ANY_SLOT
+    pub vendor: u32 = 0
+    pub product: u32 = 0
     pub connected: bool = false
     /// A pad was open and left.
     pub lost: bool = false
@@ -66,6 +68,12 @@ pub fn Output.mix(mut o: Output, s: pad_core.PadState) -> pad_core.PadState {
     pad_core.remap(pad_core.apply(s, o.cal), o.rules, mut o.remap)
 }
 
+/// Names the profile of the pad. Without USB identifiers the slot tells pads apart.
+pub fn Snapshot.key(s: Snapshot) -> pad_core.ProfileKey {
+    let product = if s.vendor == 0 { s.slot } else { s.product }
+    pad_core.ProfileKey { backend: "xinput", vendor: s.vendor, product }
+}
+
 /// How the window steers the reader thread.
 pub struct Control {
     wanted: std.sync.Atomic<u32>
@@ -89,6 +97,8 @@ priv fn pick_slot(wanted: u32) -> u32 needs { pad_io.xinput.XInput } {
 /// The pad being read and how often it answers.
 priv struct Reader {
     slot: u32 = ANY_SLOT
+    vendor: u32 = 0
+    product: u32 = 0
     packet: u32 = 0
     last_ns: u64 = 0
     idle: u32 = 0
@@ -101,7 +111,14 @@ priv fn Reader.step(
     mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, control: Control
 ) -> Option<pad_core.PadState> needs { pad_io.xinput.XInput } {
     // Asking Windows about an empty slot is slow, so look for a pad twice a second.
-    if r.slot == ANY_SLOT && r.idle % (READ_HZ / 2) == 0 { r.slot = pick_slot(control.wanted.load(.Acquire)) }
+    if r.slot == ANY_SLOT && r.idle % (READ_HZ / 2) == 0 { 
+        r.slot = pick_slot(control.wanted.load(.Acquire))
+        if r.slot != ANY_SLOT {
+            let (vendor, product) = pad_io.xinput.usb_id(r.slot)
+            r.vendor = vendor
+            r.product = product
+        }
+    }
     r.idle += 1
     if r.slot == ANY_SLOT { return .None }
     let now = std.perf.now_ns()
@@ -122,6 +139,8 @@ priv fn Reader.step(
         }
         v.state = got.state
         v.slot = r.slot
+        v.vendor = r.vendor
+        v.product = r.product
         v.connected = true
         v.lost = false
         if rate is .Some(hz) { v.rate_hz = if hz > 1 { hz } else { 0 } }

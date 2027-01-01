@@ -1,0 +1,10 @@
+namespace pad_io.clock
+
+test "the local time has the shape of an ISO date" {
+    provide { WallClock } {
+        let t = now_text()
+        assert t.len() == 19
+        assert t.starts_with("20")
+        assert t.contains("T")
+    }
+}

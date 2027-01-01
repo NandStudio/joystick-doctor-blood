@@ -198,7 +198,7 @@ priv fn sees(a: App) -> str {
 }
 
 test "a guided calibration ends with the limits Python finds" {
-    provide { std.sys.SystemFs, pad_io.drivers.Drivers } {
+    provide { std.sys.SystemFs, pad_io.drivers.Drivers, pad_io.clock.WallClock } {
         let file = std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/guided.json"))?
         let cases: Vec<GuideRow> = std.json.decode<Vec<GuideRow>>(file)?
         let latest = std.sync.Mutex.new(open_pad())
@@ -228,7 +228,7 @@ test "a guided calibration ends with the limits Python finds" {
         assert std.f64.abs(a.curves.cal.left.inner.to_f64() - cases[0].cal.left.inner) < 0.00001
         assert std.f64.abs(a.curves.cal.left.center_x.to_f64() - cases[0].cal.left.center_x) < 0.00001
         assert std.f64.abs(a.curves.cal.right.outer.to_f64() - cases[0].cal.right.outer) < 0.00001
-        assert sees(a).contains("Calibration in use")
+        assert sees(a).contains("Calibration saved for this controller.")
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
@@ -259,7 +259,7 @@ test "without the bus the button gives way to the reason and the official page" 
 }
 
 test "the button asks for the virtual controller and gives it back" {
-    provide { pad_io.drivers.Drivers } {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -326,4 +326,36 @@ test "a rule is edited in place, removed, and a cancelled one leaves no trace" {
     assert !r.update(.Remove { index: 7 })
     assert r.update(.Clear)
     assert r.rules.len() == 0
+}
+
+priv fn plugged(vendor: u32) -> joystick_doctor.session.Snapshot {
+    joystick_doctor.session.Snapshot { connected: true, slot: 0, vendor, product: 1 }
+}
+
+test "each controller gets its own profile back" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let latest = std.sync.Mutex.new(plugged(1))
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { folder: "data" }
+        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Curves { msg: .Turn { knob: .Inner, value: 0.3 } }, latest, measuring, output, mut cmds)
+        latest.with { mut v => v = plugged(2) }
+        a.update(.Tick, latest, measuring, output, mut cmds)
+        let second = a.curves.cal.left.inner
+        latest.with { mut v => v = plugged(1) }
+        a.update(.Tick, latest, measuring, output, mut cmds)
+        let first = a.curves.cal.left.inner
+        std.sys.Fs.write_atomic(joystick_doctor.files.profile_path("data", plugged(2).key()), std.bytes.of_str("nonsense")) ?? ()
+        latest.with { mut v => v = plugged(2) }
+        a.update(.Tick, latest, measuring, output, mut cmds)
+        let notice = sees(a)
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        assert second == 0.10
+        assert first == 0.3
+        assert notice.contains("was damaged")
+    }
 }
