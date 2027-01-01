@@ -2,6 +2,10 @@ Package {
     name: "joystick_doctor"
     version: "0.1.0"
     entry: "joystick_doctor.main"
+    windows: Windows {
+        icon: "assets/icon.ico", product: "Joystick Doctor"
+        description: "Diagnoses, calibrates and remaps game controllers", copyright: "GPL-3.0"
+    }
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "pad_core" }
