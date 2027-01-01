@@ -1,0 +1,8 @@
+namespace pad_io.titlebar
+
+pub shareable extern service TitleBar {
+    fn tint(back: u32, text: u32, dark: u32) -> u32 = "jd_tint_titlebar"
+}
+
+/// Gives the title bar the colours of the app. Returns false while there is no window or when this Windows cannot.
+pub fn tint(back: u32, text: u32, dark: bool) -> bool needs { TitleBar } { TitleBar.tint(back, text, if dark { 1 } else { 0 }) != 0 }

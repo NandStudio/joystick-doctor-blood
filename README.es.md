@@ -28,6 +28,7 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 - Los mandos de PlayStation, Switch y genéricos se probaron con reportes generados, un DualShock 4 virtual y reportes capturados de dos mandos genéricos. Ninguno se probó conectado todavía.
 - Ocultar con HidHide se probó con un DualShock 4 virtual, todavía no con un mando real ni con uno de Xbox.
 - Dos mandos del mismo modelo comparten perfil.
+- La barra de título es la de Windows, pintada como la app en Windows 11. La app de Python dibuja la suya.
 - Hasta ahora se ha probado con un mando virtual, no con uno real.
 
 ## Comparada con la app de Python

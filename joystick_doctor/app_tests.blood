@@ -198,7 +198,7 @@ priv fn sees(a: App) -> str {
 }
 
 test "a guided calibration ends with the limits Python finds" {
-    provide { std.sys.SystemFs, pad_io.drivers.Drivers, pad_io.clock.WallClock } {
+    provide { std.sys.SystemFs, pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock } {
         let file = std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/guided.json"))?
         let cases: Vec<GuideRow> = std.json.decode<Vec<GuideRow>>(file)?
         let latest = std.sync.Mutex.new(open_pad())
@@ -263,7 +263,7 @@ test "without the bus the button gives way to the reason and the official page" 
 }
 
 test "the button asks for the virtual controller and gives it back" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -345,7 +345,7 @@ priv fn plugged(vendor: u32) -> joystick_doctor.session.Snapshot {
 }
 
 test "each controller gets its own profile back" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(plugged(1))
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -377,7 +377,7 @@ test "each controller gets its own profile back" {
 }
 
 test "the settings of the previous app arrive once and are then this app's own" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         std.sys.Fs.make_dir_all("old\\profiles")?
         std.sys.Fs.write_atomic("old\\profiles\\xinput_0000_0000.json", std.bytes.of_str("{\"calibration\":{\"left\":{\"inner\":0.27}}}"))?
         let latest = std.sync.Mutex.new(plugged(5))
@@ -447,7 +447,7 @@ test "language and theme change at once and are still there the next time" {
 }
 
 /// Shows `now` to the app, as the next tick of the window does.
-priv fn show(mut a: App, now: joystick_doctor.session.Snapshot) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
+priv fn show(mut a: App, now: joystick_doctor.session.Snapshot) needs { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.Fs } {
     let latest = std.sync.Mutex.new(now)
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -463,7 +463,7 @@ priv fn show(mut a: App, now: joystick_doctor.session.Snapshot) needs { pad_io.d
 }
 
 test "only the first controller takes the profile that Python named by slot" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         std.sys.Fs.make_dir_all("old\\profiles")?
         std.sys.Fs.write_atomic("old\\profiles\\xinput_0000_0000.json", std.bytes.of_str("{\"calibration\":{\"left\":{\"center_x\":0.2}}}"))?
         let a = App { folder: "data", old_folder: "old" }
@@ -475,7 +475,7 @@ test "only the first controller takes the profile that Python named by slot" {
 }
 
 test "a damaged profile is not replaced by the one of the previous app" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         std.sys.Fs.make_dir_all("old\\profiles")?
         std.sys.Fs.make_dir_all("data\\profiles")?
         let name = plugged(5).key().name()
@@ -490,7 +490,7 @@ test "a damaged profile is not replaced by the one of the previous app" {
 }
 
 test "another controller does not show the results of the last one" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let a = App { folder: "data" }
         show(mut a, plugged(5))
         a.calibration.finished = true
@@ -504,7 +504,7 @@ test "another controller does not show the results of the last one" {
 }
 
 test "a profile that could not be saved is saved later" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let a = App { folder: "data" }
         show(mut a, plugged(5))
         std.sys.Fs.make_dir_all("data")?
@@ -528,7 +528,7 @@ test "a controller that does not answer is not the same as none" {
 }
 
 test "with several controllers the sidebar offers each one and asks for the chosen" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot { connected: true, family: .DualShock4 })
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -579,7 +579,7 @@ test "the system screen says whether games still see the controller" {
 }
 
 test "the button map of a generic pad is found, can be changed and is remembered" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -650,7 +650,7 @@ test "the mode of DsHidMini is offered when it is installed and saved on request
 }
 
 test "a new version is announced and installed from Settings" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -679,7 +679,7 @@ test "a new version is announced and installed from Settings" {
 }
 
 test "the log tells once each thing that happens" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -715,7 +715,7 @@ test "the log tells once each thing that happens" {
 }
 
 test "the first start tells what is missing and does not ask again" {
-    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+    provide { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.MemFs } {
         let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())

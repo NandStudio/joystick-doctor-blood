@@ -65,6 +65,9 @@ pub struct App {
     /// The first start tells which drivers are missing.
     pub welcoming: bool = false
     pub log: joystick_doctor.log.Log = joystick_doctor.log.Log {}
+    /// The mode the title bar has, and how many times it was tried.
+    priv tinted: Option<joystick_doctor.theme.Mode> = .None
+    priv tints: u32 = 0
     priv told: Told = Told {}
 }
 
@@ -172,6 +175,16 @@ priv fn App.thank(mut a: App) {
     a.thanked = true
 }
 
+priv const MOST_TINTS: u32 = 20
+
+/// Paints the title bar like the sidebar. Windows 10 refuses, so it stops trying.
+priv fn App.tint(mut a: App) needs { pad_io.titlebar.TitleBar } {
+    if a.tinted == .Some(a.mode) { return }
+    let (back, text) = a.mode.title_bar()
+    a.tints += 1
+    if pad_io.titlebar.tint(back, text, a.mode != .Light) || a.tints >= MOST_TINTS { a.tinted = .Some(a.mode); a.tints = 0 }
+}
+
 /// Writes in the log what changed since the last look.
 priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock, pad_io.drivers.Drivers, std.sys.Fs } {
     let (now, s, before, l) = (a.diagnosis.now, a.system, a.told, a.lang)
@@ -209,7 +222,7 @@ priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock, pad_io.drivers.Driv
 priv fn tick(
     mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>
-) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
+) needs { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.Fs } {
     a.diagnosis.now = joystick_doctor.session.look(latest)
     found.with { mut f =>
         if f.devices != a.pads.devices { a.pads.devices = f.devices.clone() }
@@ -261,6 +274,7 @@ priv fn tick(
         if done is .Some(_) { a.diagnosis.result = move done }
     }
     a.tell()
+    a.tint()
 }
 
 priv fn calibrate(
@@ -350,7 +364,7 @@ pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>, mut cmds: ui.Cmds<Msg>
-) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
+) needs { pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.Fs } {
     match msg {
         .Tick => tick(mut a, latest, measuring, output, found, setup)
         .Open { index } => if index < a.pads.devices.len() {
@@ -438,7 +452,7 @@ pub fn run(
     latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
     output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>, windows: joystick_doctor.text.Lang
     fonts: Option<str>, folder: str, old_folder: str
-) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
+) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.titlebar.TitleBar, pad_io.clock.WallClock, std.sys.Fs } {
     let a = App.open(windows, folder, old_folder)
     a.greet()
     let r = ui.app.Runner.open<Win, Msg>()

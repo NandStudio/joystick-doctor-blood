@@ -36,6 +36,9 @@ pub fn Mode.tones(m: Mode) -> Tones {
     }
 }
 
+/// Background and text of the title bar.
+pub fn Mode.title_bar(m: Mode) -> (u32, u32) { let t = m.tones(); (t.surface, t.ink) }
+
 /// The colours of one mode, ready to draw with.
 @derive(Copy) pub struct Palette {
     pub paper: ui.Color

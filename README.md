@@ -28,6 +28,7 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 - The PlayStation, Switch and generic controllers were tested with generated reports, a virtual DualShock 4 and reports captured from two generic controllers. None was tried connected yet.
 - Hiding with HidHide was tested with a virtual DualShock 4, not yet with a real controller or an Xbox one.
 - Two controllers of the same model share a profile.
+- The title bar is the one of Windows, painted like the app on Windows 11. The Python app draws its own.
 - So far it has been tested with a virtual controller, not with a real one.
 
 ## Compared with the Python app
