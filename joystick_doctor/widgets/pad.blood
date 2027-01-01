@@ -55,15 +55,6 @@ priv fn paint_shape(mut c: ui.canvas.Ctx, b: pad_core.Button, at: ui.canvas.Pt, 
     if b == .B { circle(mut c, at, r * 1.1, 2.5 * k, ink) }
 }
 
-/// How far an input is pressed, from 0 to 1.
-pub fn level(s: pad_core.PadState, b: pad_core.Button) -> f32 {
-    match b {
-        .Lt => s.lt
-        .Rt => s.rt
-        _ => if s.pressed(b) { 1.0 } else { 0.0 }
-    }
-}
-
 /// The largest drawing with the pad's proportions that fits in `w` by `h`.
 pub fn pad_size(w: f32, h: f32) -> ui.Size {
     let k = std.f32.min(w / ART_W, h / ART_H)

@@ -9,17 +9,6 @@ priv fn painted_as(f: pad_core.Family, s: pad_core.PadState) -> u64 {
     c.len()
 }
 
-test "each input changes only its own mark" {
-    for b in pad_core.BUTTONS {
-        let s = pad_core.PadState {}
-        s.set(b, true)
-        for i in 0..pad_core.BUTTONS.len() {
-            let other = pad_core.BUTTONS[i]
-            assert level(s, other) == (if other == b { 1.0 } else { 0.0 })
-        }
-    }
-}
-
 test "a pressed button adds ink, not only another colour" {
     let rest = painted(pad_core.PadState {})
     for b in pad_core.BUTTONS {
