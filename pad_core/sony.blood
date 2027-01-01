@@ -1,0 +1,41 @@
+namespace pad_core
+
+priv fn axis_u8(v: u8) -> f32 { (v.to_f64() / 255.0 * 2.0 - 1.0).to_f32() }
+
+priv fn trigger_u8(v: u8) -> f32 { (v.to_f64() / 255.0).to_f32() }
+
+/// The direction pad counts clockwise from up, and 8 or more is released.
+priv fn hat_bits(n: u8) -> u32 {
+    let up = Button.DpadUp.bit()
+    let right = Button.DpadRight.bit()
+    let down = Button.DpadDown.bit()
+    let left = Button.DpadLeft.bit()
+    match n & 0xF {
+        0 => up, 1 => up | right, 2 => right, 3 => right | down, 4 => down, 5 => down | left, 6 => left, 7 => left | up
+        _ => 0
+    }
+}
+
+priv const SONY_BITS: [(u32, Button); 11] = [
+    (0x10, .X), (0x20, .A), (0x40, .B), (0x80, .Y)
+    (0x100, .Lb), (0x200, .Rb), (0x1000, .Back), (0x2000, .Start), (0x4000, .Ls), (0x8000, .Rs)
+    (0x10000, .Guide)
+]
+
+/// Sticks at `at`, three bytes of buttons at `keys` and both triggers at `pulls`.
+priv fn sony(d: [u8], at: u64, keys: u64, pulls: u64, at_ns: u64) -> PadState {
+    let bits = d[keys].to_u32() | d[keys + 1].to_u32() << 8 | d[keys + 2].to_u32() << 16
+    let held = hat_bits(d[keys])
+    for pair in SONY_BITS { if bits & pair.0 != 0 { held |= pair.1.bit() } }
+    PadState {
+        lx: axis_u8(d[at]), ly: -axis_u8(d[at + 1]), rx: axis_u8(d[at + 2]), ry: -axis_u8(d[at + 3])
+        lt: trigger_u8(d[pulls]), rt: trigger_u8(d[pulls + 1]), held, at_ns
+    }
+}
+
+/// Reads a report of a DualShock 4. Bluetooth puts two more bytes in front, and a short one until it is asked for more.
+pub fn parse_ds4(d: [u8], at_ns: u64) -> Option<PadState> {
+    if d.len() >= 10 && d[0] == 0x01 { return .Some(sony(d, 1, 5, 8, at_ns)) }
+    if d.len() >= 12 && d[0] == 0x11 { return .Some(sony(d, 3, 7, 10, at_ns)) }
+    .None
+}

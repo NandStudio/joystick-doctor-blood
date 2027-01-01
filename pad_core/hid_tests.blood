@@ -1,0 +1,41 @@
+namespace pad_core
+
+@derive(std.Json) priv struct HidCase { family: str, data: Vec<u64>, out: Option<Vec<f64>> }
+
+/// Checks every exported report of a family against the Python app and returns how many there were.
+priv fn agree(family: str, parse: [u8] -> Option<PadState>) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let n: u64 = 0
+    for c in std.json.decode<Vec<HidCase>>(pad_core.fixture.read("hid")?)? {
+        if c.family != family { continue }
+        n += 1
+        let d: Vec<u8> = []
+        for b in c.data { d.push(b.to_u8()) }
+        let got = parse(d)
+        let .Some(row) = c.out else { assert got is .None; continue }
+        let .Some(s) = got else { assert false; continue }
+        let want = pad_core.fixture.sample(row)
+        assert s.held == want.held
+        assert pad_core.fixture.close(s.lx, row[0]) && pad_core.fixture.close(s.ly, row[1])
+        assert pad_core.fixture.close(s.rx, row[2]) && pad_core.fixture.close(s.ry, row[3])
+        assert pad_core.fixture.close(s.lt, row[4]) && pad_core.fixture.close(s.rt, row[5])
+    }
+    n
+}
+
+test "the DualShock 4 is read as the Python engine does" {
+    provide { std.sys.SystemFs } { assert agree("ds4", { d => parse_ds4(d, 0) })? == 200 }
+}
+
+test "a DualShock 4 by Bluetooth gives the same reading in its long report" {
+    let usb: [u8; 64] = [0; 64]
+    let air: [u8; 78] = [0; 78]
+    usb[0] = 0x01
+    air[0] = 0x11
+    let body: [u8; 9] = [200, 10, 128, 255, 0x28, 0x21, 0x01, 255, 51]
+    for i in 0..9 { usb[i + 1] = body[i]; air[i + 3] = body[i] }
+    let .Some(s) = parse_ds4(usb, 5) else { assert false; return }
+    assert parse_ds4(air, 5) == .Some(s)
+    assert s.lt == 1.0
+    assert std.f32.abs(s.rt - 0.2) < 0.001
+    assert s.held == Button.A.bit() | Button.Lb.bit() | Button.Start.bit() | Button.Guide.bit()
+}
