@@ -19,6 +19,8 @@ function Get-Pinned($Item, $File) {
 }
 
 if (-not (Test-Path "$Root\done")) {
+    # Leftovers of an interrupted run.
+    'blood', 'llvm', 'msi' | ForEach-Object { if (Test-Path "$Root\$_") { Remove-Item "$Root\$_" -Recurse -Force } }
     New-Item -ItemType Directory -Force "$Root\blood", "$Root\llvm\bin", "$Root\llvm\lib" | Out-Null
     Get-Pinned $blood "$Root\blood.zip"
     Get-Pinned $llvm "$Root\llvm.msi"
