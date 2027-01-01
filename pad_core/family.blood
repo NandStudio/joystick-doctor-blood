@@ -12,6 +12,9 @@ priv const KNOWN: [(u32, u32, Family); 12] = [
     (0x057E, 0x2009, .SwitchPro)
 ]
 
+/// What DsHidMini says a DualShock 3 is when it presents it to XInput.
+pub fn is_xbox_one(vendor: u32, product: u32) -> bool { vendor == 0x045E && product == 0x02FF }
+
 /// The family of a HID controller.
 pub fn family_of(vendor: u32, product: u32) -> Family {
     for k in KNOWN { if k.0 == vendor && k.1 == product { return k.2 } }

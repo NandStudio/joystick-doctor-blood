@@ -115,7 +115,7 @@ priv const LISTS_AFTER_NEWS: u32 = 4
 
 /// Keeps the list of connected controllers up to date until `Control.stop` is called.
 priv fn watch_loop(found: std.sync.Mutex<Found>, output: std.sync.Mutex<Output>, control: Control) needs {
-    pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer
+    pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer
 } fails { pad_io.timer.TimerError } {
     let pacer = pad_io.timer.open(WATCH_HZ)?
     let hid: Vec<pad_io.source.Device> = []
@@ -127,11 +127,11 @@ priv fn watch_loop(found: std.sync.Mutex<Found>, output: std.sync.Mutex<Output>,
             let now = pad_io.hid.Hid.stamp()
             if now != stamp { news = LISTS_AFTER_NEWS; stamp = now }
             if news > 0 || turn % LIST_EVERY == 0 {
-                hid = pad_io.source.known(pad_io.hid.list())
+                hid = pad_io.source.list()
                 if news > 0 { news -= 1 }
             }
             let all = hid.clone()
-            for d in pad_io.source.xbox() { all.push(d.clone()) }
+            for d in pad_io.source.without_masked(pad_io.source.xbox(), hid) { all.push(d.clone()) }
             // The first one that answers is opened, and a quiet one always seems to.
             all = pad_io.source.quiet_last(all)
             // The virtual controller of this app is not one to read.
@@ -320,7 +320,7 @@ priv fn drive(
 pub fn read_loop(
     latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, output: std.sync.Mutex<Output>
     found: std.sync.Mutex<Found>, control: Control, hider: joystick_doctor.hidhide.Hider
-) needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, std.sys.Process, std.sys.Fs } fails { pad_io.timer.TimerError } {
+) needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, std.sys.Process, std.sys.Fs } fails { pad_io.timer.TimerError } {
     // A run that ended badly may have left a controller hidden.
     show_again(output, hider)
     let pacer = pad_io.timer.open(READ_HZ)?

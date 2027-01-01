@@ -1,0 +1,28 @@
+namespace pad_io.devnode
+
+/// A hub, a device of Sony and the one that DsHidMini creates below it.
+priv fn up(name: str) -> str {
+    if name == "HID\\VID_045E&PID_02FF&IG_00\\7" { "USB\\VID_054C&PID_0268\\5" } else if name.starts_with("USB\\VID_054C") { "USB\\ROOT_HUB30\\4" } else { "" }
+}
+
+test "a DualShock 3 is recognised behind DsHidMini" {
+    let above = climb("HID\\VID_045E&PID_02FF&IG_00\\7", { n => up(n) })
+    assert above.len() == 2
+    assert unmask(above, { _ => "PLAYSTATION(R)3 Controller" }) == Mask.Sony { product: 0x0268 }
+    assert unmask(climb("HID\\VID_045E&PID_02FF&IG_00\\8", { n => up(n) }), { _ => "" }) == Mask.None
+}
+
+test "a generic pad with the number of a DualShock 3 keeps its name" {
+    let above = climb("HID\\VID_045E&PID_02FF&IG_00\\7", { n => up(n) })
+    assert unmask(above, { n => if n.starts_with("USB\\VID_054C") { "USB Gamepad " } else { "" } }) == Mask.Generic { name: "USB Gamepad" }
+}
+
+test "a tree that goes round is left after a few steps" { assert climb("a", { _ => "a" }).len() == 6 }
+
+test "the real tree has an end and a name that does not exist has no parents" {
+    provide { Devnode } {
+        assert parents("HTREE\\ROOT\\0").len() == 0
+        assert parents("nothing").len() == 0
+        assert mask("nothing") == Mask.None
+    }
+}

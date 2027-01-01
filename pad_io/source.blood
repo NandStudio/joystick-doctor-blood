@@ -31,11 +31,47 @@ pub fn known(all: [pad_io.hid.HidInfo]) -> Vec<Device> {
     out
 }
 
+/// A pad that DsHidMini presents as an Xbox One controller, if that is what it is.
+priv fn unmasked(d: pad_io.hid.HidInfo, m: pad_io.devnode.Mask) -> Option<Device> {
+    match m {
+        .None => .None
+        .Sony { product } => .Some(Device {
+            family: .DualShock3, vendor: d.vendor, product: d.product, path: d.path.clone(), name: if product == 0x042F { "PS3 Navigation" } else { "" }
+        })
+        .Generic { name } => .Some(Device { family: .Generic, vendor: d.vendor, product: d.product, path: d.path.clone(), name: name.clone() })
+    }
+}
+
+/// The HID devices that are connected and this app reads by itself.
+pub fn list() -> Vec<Device> needs { pad_io.hid.Hid, pad_io.devnode.Devnode } {
+    let all = pad_io.hid.list()
+    let out = known(all)
+    for d in all {
+        if !pad_core.is_xbox_one(d.vendor, d.product) { continue }
+        if unmasked(d, pad_io.devnode.mask(pad_io.hid.instance_id(d.path))) is .Some(found) { out.push(found) }
+    }
+    out
+}
+
+/// Takes out of `xbox` the slots of the pads in `hid` that DsHidMini also gives to XInput.
+pub fn without_masked(xbox: [Device], hid: [Device]) -> Vec<Device> {
+    let masked: u64 = 0
+    for d in hid { if pad_core.is_xbox_one(d.vendor, d.product) { masked += 1 } }
+    let same: u64 = 0
+    for d in xbox { if maybe_masked(d) { same += 1 } }
+    let out: Vec<Device> = []
+    // With a real Xbox One controller beside it nothing tells which slot is which, so both stay.
+    for d in xbox { if !maybe_masked(d) || same > masked { out.push(d.clone()) } }
+    out
+}
+
+priv fn maybe_masked(d: Device) -> bool { d.vendor == 0 || pad_core.is_xbox_one(d.vendor, d.product) }
+
 /// Sony and Nintendo controllers report all the time. The others may say nothing until something moves.
 pub fn Device.chatty(d: Device) -> bool { chatty(d.vendor) }
 
 priv fn names_of(vendor: u32, product: u32) -> Vec<pad_core.Button> {
-    if pad_core.clone_buttons(vendor, product) is .Some(n) { n.to_vec() } else { pad_core.USUAL_BUTTONS.to_vec() }
+    if pad_core.clone_buttons(vendor, product) is .Some(n) { n.to_vec() } else if vendor == 0x054C { pad_core.SXS_BUTTONS.to_vec() } else { pad_core.USUAL_BUTTONS.to_vec() }
 }
 
 priv fn chatty(vendor: u32) -> bool { vendor == 0x054C || vendor == 0x057E }
@@ -99,7 +135,10 @@ priv fn parse(mut s: Source, d: [u8], at_ns: u64) -> Option<pad_core.PadState> {
             pad_core.parse_generic(d, s.vendor, s.product, mut s.shared, at_ns)
         }
         .DualShock3 => {
-            if s.vendor == 0x054C { return pad_core.parse_ds3(d, at_ns) }
+            if s.vendor == 0x054C {
+                let got = pad_core.parse_ds3(d, at_ns)
+                if got is .Some(_) || s.layout is .None { return got }
+            }
             if pad_core.is_ps1_adapter(s.vendor, s.product) { return s.ports.take(d, at_ns) }
             if s.layout is .Some(l) { return pad_core.parse_layout(d, l, s.last, mut s.shared, s.names, at_ns) }
             pad_core.parse_clone(d, s.names, at_ns)
@@ -156,14 +195,14 @@ pub fn open(d: Device) -> Option<Source> needs { pad_io.xinput.XInput, pad_io.hi
     }
     let .Some(h) = pad_io.hid.Hid.open(std.bytes.of_str(d.path)) else { return .None }
     s.handle = .Some(h)
-    if !d.chatty() {
+    if !d.chatty() || d.family == .DualShock3 {
         let raw: [u8; 4096] = [0; 4096]
         let n = pad_io.hid.Hid.descriptor(h, mut raw)
         if n > 0 && pad_core.describes_itself(d.vendor, d.product) {
             s.layout = pad_core.layout(raw[0..n.to_u64()])
             if d.family == .Generic && s.layout is .Some(_) { s.descriptor = std.enc.hex_str(raw[0..n.to_u64()]) }
         }
-        return .Some(s)
+        if !d.chatty() { return .Some(s) }
     }
     wake(d.family, h)
     let end = std.perf.now_ns() + ANSWER_NS

@@ -32,6 +32,18 @@ test "a pad sold for the PlayStation 3 keeps its button order with its descripto
     assert got.ry == 1.0
 }
 
+test "the slot of a pad that DsHidMini presents to XInput is not offered twice" {
+    let info = pad_io.hid.HidInfo { vendor: 0x045E, product: 0x02FF, path: "hid#vid_045e&pid_02ff&ig_00#7" }
+    assert known([info.clone()]).len() == 0
+    let .Some(ps3) = unmasked(info, .Sony { product: 0x0268 }) else { assert false; return }
+    assert ps3.family == .DualShock3
+    let one = Device { slot: 0, vendor: 0x045E, product: 0x02FF }
+    let other = Device { slot: 1, vendor: 0x045E, product: 0x028E }
+    assert without_masked([one.clone(), other.clone()], [ps3.clone()]) == [other]
+    assert without_masked([one.clone(), one.clone()], [ps3]).len() == 2
+    assert without_masked([one.clone()], []) == [one]
+}
+
 test "the Switch Pro Controller is asked for its full report in this order" {
     assert USB_HELLO == [0x02, 0x03, 0x02, 0x04]
     let order = padded(FULL_REPORT)

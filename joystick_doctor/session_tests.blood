@@ -10,7 +10,7 @@ priv fn wait_until(ready: || -> bool) -> bool {
 
 @tag("driver") @timeout(ms: 12000)
 test "the reader counts new packets and notices when the pad leaves" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
         let pacer = pad_io.timer.open(125)?
         errdefer pacer.close()
         let pad = pad_io.vigem.open()?
@@ -61,7 +61,7 @@ test "the reader counts new packets and notices when the pad leaves" {
 
 @tag("driver") @timeout(ms: 12000)
 test "the virtual pad receives the calibrated stick and is never read as the source" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
         let source = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
         let measuring = std.sync.Mutex.new(Measuring {})
@@ -109,7 +109,7 @@ priv fn a_held_somewhere() -> bool needs { pad_io.xinput.XInput } {
 
 @tag("driver") @timeout(ms: 12000)
 test "losing the pad releases every button and says why" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
         let source = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
         let measuring = std.sync.Mutex.new(Measuring {})
@@ -159,7 +159,7 @@ test "the output calibrates first and remaps what is left" {
 
 @tag("driver") @timeout(ms: 15000)
 test "a DualShock 4 drives the virtual Xbox controller, and another pad takes over when asked" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, std.sys.MemFs, std.sys.Process.Test } {
         let xbox = pad_io.vigem.open()?
         errdefer xbox.close()
         let source = pad_io.vigem.open_ds4()?
@@ -214,7 +214,7 @@ test "a DualShock 4 drives the virtual Xbox controller, and another pad takes ov
 
 @tag("driver") @timeout(ms: 15000)
 test "the pad that is read is hidden while the virtual one is on, never the virtual one" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, std.sys.MemFs, joystick_doctor.hidhide.FakeHidHide("never") } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, std.sys.MemFs, joystick_doctor.hidhide.FakeHidHide("never") } {
         for ds4 in [true, false] {
             let hider = joystick_doctor.hidhide.installed("--cloak-off", "")?
             let source = if ds4 { pad_io.vigem.open_ds4()? } else { pad_io.vigem.open()? }

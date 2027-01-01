@@ -43,7 +43,7 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
     } catch { std.sys.IoError { .. } => .None }
 }
 
-priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str, hider: joystick_doctor.hidhide.Hider) -> bool needs { std.tasks.Tasks, std.sys.Fs, std.sys.Process, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
+priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str, hider: joystick_doctor.hidhide.Hider) -> bool needs { std.tasks.Tasks, std.sys.Fs, std.sys.Process, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
@@ -70,7 +70,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, std.sys.SystemProcess, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, std.sys.SystemProcess, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0

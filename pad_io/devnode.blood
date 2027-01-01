@@ -1,0 +1,68 @@
+namespace pad_io.devnode
+
+/// The tree of devices that Windows keeps.
+pub shareable extern service Devnode {
+    fn parent(name: [u8], mut out: [u8]) -> std.ffi.CSize = "jd_node_parent"
+    fn label(name: [u8], mut out: [u8]) -> std.ffi.CSize = "jd_node_label"
+    fn mode(name: [u8]) -> u32 = "jd_node_mode"
+}
+
+/// Who is behind a device that says it is an Xbox One controller.
+@derive(Eq)
+pub enum Mask {
+    None
+    /// A controller by Sony that DsHidMini presents as another.
+    Sony { product: u32 }
+    /// A generic pad that borrows the number of a DualShock 3. It keeps its own name.
+    Generic { name: str }
+}
+
+priv const STEPS_UP: u32 = 6
+
+/// The devices above this one, the nearest first.
+priv fn climb(name: str, up: str -> str) -> Vec<str> {
+    let out: Vec<str> = []
+    let at = name.clone()
+    for _ in 0..STEPS_UP {
+        at = up(at)
+        if at.is_empty() { break }
+        out.push(at.clone())
+    }
+    out
+}
+
+priv fn parent(name: str) -> str needs { Devnode } {
+    let text: [u8; 512] = [0; 512]
+    let n = Devnode.parent(std.bytes.of_str(name), mut text).to_u64()
+    std.text.from_utf8_lossy(text[0..n])
+}
+
+priv fn label(name: str) -> str needs { Devnode } {
+    let text: [u8; 512] = [0; 512]
+    let n = Devnode.label(std.bytes.of_str(name), mut text).to_u64()
+    std.text.from_utf8_lossy(text[0..n])
+}
+
+pub fn parents(name: str) -> Vec<str> needs { Devnode } { climb(name, { n => parent(n) }) }
+
+priv fn sony_product(name: str) -> Option<u32> {
+    let n = name.upper()
+    if n.contains("VID_054C&PID_0268") { .Some(0x0268) } else if n.contains("VID_054C&PID_042F") { .Some(0x042F) } else { .None }
+}
+
+/// The name of the device of Sony in `names`, which are a device and the ones it hangs from.
+pub fn sony_node(names: [str]) -> Option<str> {
+    for n in names { if sony_product(n) is .Some(_) { return .Some(n.clone()) } }
+    .None
+}
+
+priv fn unmask(above: [str], called: str -> str) -> Mask {
+    let .Some(node) = sony_node(above) else { return .None }
+    let name = called(node).trim().clone()
+    let l = name.upper()
+    if l.contains("USB GAMEPAD") || l.contains("USB JOYSTICK") || l.starts_with("GENERIC") { return .Generic { name } }
+    .Sony { product: sony_product(node) ?? 0 }
+}
+
+/// Looks behind the device that Windows knows by `name`.
+pub fn mask(name: str) -> Mask needs { Devnode } { unmask(parents(name), { n => label(n) }) }

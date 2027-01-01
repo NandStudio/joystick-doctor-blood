@@ -35,6 +35,9 @@ pub fn clone_buttons(vendor: u32, product: u32) -> Option<[Button; 13]> {
     }
 }
 
+/// The buttons of a DualShock 3 that DsHidMini presents as the old Sony driver did.
+pub const SXS_BUTTONS: [Button; 13] = [.Y, .B, .A, .X, .Lt, .Rt, .Lb, .Rb, .Start, .Back, .Ls, .Rs, .Guide]
+
 /// Reads one of those pads when it does not describe its reports.
 pub fn parse_clone(all: [u8], names: [Button], at_ns: u64) -> Option<PadState> {
     let d = if all.len() > 8 && all[0] == 0x01 { all[1..all.len()] } else { all[0..all.len()] }
