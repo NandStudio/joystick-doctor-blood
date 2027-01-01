@@ -36,17 +36,17 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
 
 priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>) -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
-    let run = std.sync.Mutex.new(pad_core.DiagnoseRun.new())
+    let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let control = joystick_doctor.session.Control.new()
     let opened = false
     scope {
-        let reader = fork { joystick_doctor.session.read_loop(latest, run, control)? }
-        opened = joystick_doctor.app.run(latest, run, lang, fonts)
+        let reader = fork { joystick_doctor.session.read_loop(latest, measuring, control)? }
+        opened = joystick_doctor.app.run(latest, measuring, lang, fonts)
         control.stop()
         let _ = reader.join()
     }
     let _ = std.sync.Mutex.into_inner(move latest)
-    let _ = std.sync.Mutex.into_inner(move run)
+    let _ = std.sync.Mutex.into_inner(move measuring)
     opened
 }
 

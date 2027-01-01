@@ -1,0 +1,120 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq) pub enum CalibrationMsg { Start, Next, Back, Leave }
+
+/// The guided calibration as the window shows it.
+pub struct CalibrationView {
+    pub active: bool = false
+    pub step: pad_core.GuideStep = .Rest
+    pub problem: Option<pad_core.GuideProblem> = .None
+    pub reading: pad_core.GuideReading = .Nothing
+    /// A calibration was finished since the app opened.
+    pub finished: bool = false
+}
+
+pub fn CalibrationView.take(mut c: CalibrationView, g: pad_core.Guide) {
+    c.active = g.active
+    c.step = g.step
+    c.problem = g.problem
+    c.reading = g.measure()
+}
+
+priv fn step_text(l: joystick_doctor.text.Lang, s: pad_core.GuideStep) -> (str, str) {
+    let (title, body) = match s {
+        .Rest => (joystick_doctor.text.Key.RestTitle, joystick_doctor.text.Key.RestBody)
+        .Left => (joystick_doctor.text.Key.LeftTitle, joystick_doctor.text.Key.CircleBody)
+        .Right => (joystick_doctor.text.Key.RightTitle, joystick_doctor.text.Key.CircleBody)
+        .Triggers => (joystick_doctor.text.Key.TriggersTitle, joystick_doctor.text.Key.TriggersBody)
+        .Buttons => (joystick_doctor.text.Key.ButtonsTitle, joystick_doctor.text.Key.ButtonsBody)
+    }
+    (joystick_doctor.text.tr(l, title), joystick_doctor.text.tr(l, body))
+}
+
+priv fn step_number(s: pad_core.GuideStep) -> u32 {
+    match s { .Rest => 1, .Left => 2, .Right => 3, .Triggers => 4, .Buttons => 5 }
+}
+
+priv fn limits(l: joystick_doctor.text.Lang, inner: f32, outer: f32) -> str {
+    joystick_doctor.text.tr_value(l, .Limits, pad_core.plain2(inner)).replace("{name}", pad_core.plain2(outer))
+}
+
+priv fn center(l: joystick_doctor.text.Lang, c: pad_core.StickCal) -> str {
+    joystick_doctor.text.tr_value(l, .Center, "${pad_core.signed2(c.center_x)}, ${pad_core.signed2(c.center_y)}")
+}
+
+priv fn limit_row<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, name: str, value: str, center: str) {
+    v.col(key, ui.Box { gap: 4.0 }) { mut v =>
+        v.text("name", name, v.style(p.strong()))
+        v.text("value", value, v.style(p.body()))
+        if !center.is_empty() { v.text("center", center, v.style(p.quiet())) }
+    }
+}
+
+priv fn summary<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, cal: pad_core.Calibration) {
+    v.col("limits", ui.Box { style: v.style(p.card()), gap: 18.0 }) { mut v =>
+        limit_row(mut v, p, "ls", joystick_doctor.text.tr(l, .LeftStick), limits(l, cal.left.inner, cal.left.outer), center(l, cal.left))
+        limit_row(mut v, p, "rs", joystick_doctor.text.tr(l, .RightStick), limits(l, cal.right.inner, cal.right.outer), center(l, cal.right))
+        limit_row(mut v, p, "lt", "LT", limits(l, cal.lt.inner, cal.lt.outer), "")
+        limit_row(mut v, p, "rt", "RT", limits(l, cal.rt.inner, cal.rt.outer), "")
+    }
+}
+
+priv fn step_card<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, c: CalibrationView
+    send: CalibrationMsg -> Msg
+) {
+    let (_, body) = step_text(l, c.step)
+    v.col("step", ui.Box { style: v.style(p.card()), gap: 14.0 }) { mut v =>
+        v.text("body", body, v.style(p.body()))
+        let reading = joystick_doctor.text.reading(l, c.reading)
+        if !reading.is_empty() { v.text("reading", reading, v.style(p.strong())) }
+        if c.problem is .Some(problem) {
+            v.text("problem", joystick_doctor.text.problem(l, problem), v.style(p.strong()))
+            v.describe_live_polite()
+        }
+    }
+    v.row("ways", ui.Box { gap: 8.0 }) { mut v =>
+        if c.step != .Rest { joystick_doctor.widgets.quiet(mut v, p, "back", joystick_doctor.text.tr(l, .Back), send(.Back)) }
+        joystick_doctor.widgets.quiet(mut v, p, "leave", joystick_doctor.text.tr(l, .Leave), send(.Leave))
+    }
+}
+
+pub fn calibration<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, area: ui.Size, c: CalibrationView
+    cal: pad_core.Calibration, now: joystick_doctor.session.Snapshot, send: CalibrationMsg -> Msg
+) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    let (title, detail) = if c.active {
+        let (name, _) = step_text(l, c.step)
+        (name, joystick_doctor.text.tr_value(l, .StepOf, "${step_number(c.step)}"))
+    } else {
+        (
+            joystick_doctor.text.tr(l, .Calibration),
+            joystick_doctor.text.tr(l, if !now.connected { .ConnectToCalibrate } else if c.finished { .InUse } else { .CalibrationDetail })
+        )
+    }
+    if c.active { v.key(.Escape, ui.Mods {}, send(.Leave)) }
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: GAP, justify: .SpaceBetween }) { mut v =>
+            v.col("words", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
+                v.text("title", title, v.style(p.title()))
+                v.text("detail", detail, v.style(p.quiet()))
+            }
+            if c.active {
+                let label = joystick_doctor.text.tr(l, if c.step == .Buttons { .Finish } else { .Next })
+                joystick_doctor.widgets.primary(mut v, p, "main", label, send(.Next))
+            } else if now.connected {
+                joystick_doctor.widgets.primary(mut v, p, "main", joystick_doctor.text.tr(l, .CalibrateThis), send(.Start))
+            }
+        }
+        v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
+            v.col("pad", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                let room_w = area.w - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
+                joystick_doctor.widgets.pad(mut v, p, "live", now.state, room_w, area.h - 2.0 * PAGE_PAD - HEADER_HEIGHT)
+            }
+            v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill, gap: 14.0 }) { mut v =>
+                if c.active { step_card(mut v, p, l, c, send) } else { summary(mut v, p, l, cal) }
+            }
+        }
+    }
+}

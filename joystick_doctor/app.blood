@@ -6,7 +6,7 @@ priv const MIN_WIDTH: f32 = 960.0
 priv const MIN_HEIGHT: f32 = 640.0
 
 @derive(Copy, Eq) pub enum Win { Main }
-@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg } }
+@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg }, Calibration { msg: joystick_doctor.screens.CalibrationMsg } }
 
 /// What the window draws. The reader thread never touches it.
 pub struct App {
@@ -15,6 +15,7 @@ pub struct App {
     pub at: joystick_doctor.screens.Screen = .Diagnosis
     pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {}
     pub curves: joystick_doctor.screens.Curves = joystick_doctor.screens.Curves {}
+    pub calibration: joystick_doctor.screens.CalibrationView = joystick_doctor.screens.CalibrationView {}
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
@@ -28,6 +29,9 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
             match a.at {
                 .Diagnosis => joystick_doctor.screens.diagnosis(mut v, p, a.lang, area, a.diagnosis, a.curves.cal) { msg => Msg.Diagnosis { msg } }
                 .Curves => joystick_doctor.screens.curves(mut v, p, a.lang, area, a.curves, a.diagnosis.now) { msg => Msg.Curves { msg } }
+                .Calibration => joystick_doctor.screens.calibration(
+                    mut v, p, a.lang, area, a.calibration, a.curves.cal, a.diagnosis.now
+                ) { msg => Msg.Calibration { msg } }
             }
         }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now)
@@ -41,14 +45,60 @@ pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<
 }
 
 priv fn tick(
-    mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, run: std.sync.Mutex<pad_core.DiagnoseRun>
+    mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
 ) {
     a.diagnosis.now = joystick_doctor.session.look(latest)
-    run.with { mut r =>
-        a.diagnosis.phase = r.phase
-        a.diagnosis.remaining_ns = r.remaining_ns(std.perf.now_ns())
-        let done = r.take_result()
+    measuring.with { mut m =>
+        a.diagnosis.phase = m.run.phase
+        a.diagnosis.remaining_ns = m.run.remaining_ns(std.perf.now_ns())
+        a.calibration.take(m.guide)
+        let done = m.run.take_result()
         if done is .Some(_) { a.diagnosis.result = move done }
+    }
+}
+
+priv fn calibrate(
+    mut a: App, m: joystick_doctor.screens.CalibrationMsg, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
+) {
+    measuring.with { mut shared =>
+        match m {
+            .Start => {
+                shared.cancel()
+                shared.guide.start()
+            }
+            .Back => shared.guide.back()
+            .Leave => shared.guide.stop()
+            .Next => if shared.guide.advance() == .Done {
+                a.curves.cal = shared.guide.apply(a.curves.cal)
+                a.calibration.finished = true
+                shared.guide.stop()
+            }
+        }
+        a.calibration.take(shared.guide)
+    }
+}
+
+pub fn App.update(
+    mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
+    measuring: std.sync.Mutex<joystick_doctor.session.Measuring>, mut cmds: ui.Cmds<Msg>
+) {
+    match msg {
+        .Tick => tick(mut a, latest, measuring)
+        .Go { to } => {
+            measuring.with { mut m => m.guide.stop() }
+            a.calibration.active = false
+            a.go(to, mut cmds)
+        }
+        .Curves { msg } => a.curves.update(msg)
+        .Calibration { msg } => calibrate(mut a, msg, measuring)
+        .Diagnosis { msg } => match msg {
+            .Start => {
+                a.diagnosis.result = .None
+                measuring.with { mut m => m.run.start(std.perf.now_ns()) }
+            }
+            .Show { calibrated } => a.diagnosis.calibrated = calibrated
+            .Cancel => measuring.with { mut m => m.run.cancel() }
+        }
     }
 }
 
@@ -64,7 +114,7 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 
 /// Shows the window until it is closed. Returns false when Windows could not open it.
 pub fn run(
-    latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, run: std.sync.Mutex<pad_core.DiagnoseRun>,
+    latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>,
     lang: joystick_doctor.text.Lang, fonts: Option<str>
 ) -> bool needs { ui.WindowHost } {
     let a = App { lang }
@@ -82,19 +132,7 @@ pub fn run(
             sh.every("live", std.time.millis(16), .Tick)
         } },
         { _w, a, mut v => draw(a, mut v) },
-        { mut a, move msg, mut cmds => match msg {
-            .Tick => tick(mut a, latest, run)
-            .Go { to } => a.go(to, mut cmds)
-            .Curves { msg } => a.curves.update(msg)
-            .Diagnosis { msg } => match msg {
-                .Start => {
-                    a.diagnosis.result = .None
-                    run.with { mut r => r.start(std.perf.now_ns()) }
-                }
-                .Show { calibrated } => a.diagnosis.calibrated = calibrated
-                .Cancel => run.with { mut r => r.cancel() }
-            }
-        } },
+        { mut a, move msg, mut cmds => a.update(msg, latest, measuring, mut cmds) },
     ) { }
     r.open_error_count() == 0
 }

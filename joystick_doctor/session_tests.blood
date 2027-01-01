@@ -13,7 +13,7 @@ test "the reader counts new packets and notices when the pad leaves" {
         errdefer pacer.close()
         let pad = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
-        let run = std.sync.Mutex.new(pad_core.DiagnoseRun.new())
+        let measuring = std.sync.Mutex.new(Measuring {})
         let control = Control.new()
         let counted: u64 = 0
         let opened = false
@@ -21,7 +21,7 @@ test "the reader counts new packets and notices when the pad leaves" {
         let cancelled = false
         let rate: u32 = 0
         scope {
-            let worker = fork { read_loop(latest, run, control)? }
+            let worker = fork { read_loop(latest, measuring, control)? }
             opened = wait_until() {
                 pad.send(pad_core.PadState { rx: 1.0 }) ?? ()
                 let now = look(latest)
@@ -35,15 +35,15 @@ test "the reader counts new packets and notices when the pad leaves" {
             pacer.close()
             counted = look(latest).packets - before
             rate = look(latest).rate_hz
-            run.with { mut v => v.start(std.perf.now_ns()) }
+            measuring.with { mut v => v.run.start(std.perf.now_ns()) }
             pad.close()
             left = wait_until() { look(latest).lost }
-            cancelled = run.with { mut v => !v.running() }
+            cancelled = measuring.with { mut v => !v.run.running() }
             control.stop()
             let _ = worker.join()
         }
         let _ = std.sync.Mutex.into_inner(move latest)
-        let _ = std.sync.Mutex.into_inner(move run)
+        let _ = std.sync.Mutex.into_inner(move measuring)
         assert opened
         assert counted >= 190
         assert left

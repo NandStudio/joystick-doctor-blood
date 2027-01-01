@@ -11,9 +11,14 @@ pub enum Key {
     RestAgain, NoChange, Deadzone, Recenter, ShortRange, ShortTrigger
     LeftStick, RightStick, Triggers, MeasuringRate, ReadRate, Changes
     Curves, CurvesDetail, InnerZone, OuterZone, Gamma, TriggerStart, TriggerEnd, InvertX, InvertY, ResetPart, Input, Output, Yes, No, Raw, Calibrated
+    Calibration, CalibrationDetail, ConnectToCalibrate, InUse, CalibrateThis, StepOf,
+    Next, Finish, Back, Leave, RestTitle, RestBody,
+    LeftTitle, RightTitle, CircleBody, TriggersTitle, TriggersBody, ButtonsTitle,
+    ButtonsBody, RestReading, CircleReading, Missing, AllAnswered, StillMoving,
+    LeftShort, RightShort, TriggerShort, BothShort, Limits, Center
 }
 
-pub const KEYS: [Key; 46] = [
+pub const KEYS: [Key; 76] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -21,6 +26,11 @@ pub const KEYS: [Key; 46] = [
     .RestAgain, .NoChange, .Deadzone, .Recenter, .ShortRange, .ShortTrigger
     .LeftStick, .RightStick, .Triggers, .MeasuringRate, .ReadRate, .Changes
     .Curves, .CurvesDetail, .InnerZone, .OuterZone, .Gamma, .TriggerStart, .TriggerEnd, .InvertX, .InvertY, .ResetPart, .Input, .Output, .Yes, .No, .Raw, .Calibrated
+    .Calibration, .CalibrationDetail, .ConnectToCalibrate, .InUse, .CalibrateThis, .StepOf,
+    .Next, .Finish, .Back, .Leave, .RestTitle, .RestBody,
+    .LeftTitle, .RightTitle, .CircleBody, .TriggersTitle, .TriggersBody, .ButtonsTitle,
+    .ButtonsBody, .RestReading, .CircleReading, .Missing, .AllAnswered, .StillMoving,
+    .LeftShort, .RightShort, .TriggerShort, .BothShort, .Limits, .Center
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -71,6 +81,36 @@ priv fn both(k: Key) -> (str, str) {
         .No => ("No", "No")
         .Raw => ("Uncalibrated", "Sin calibrar")
         .Calibrated => ("Calibrated", "Calibrado")
+        .Calibration => ("Calibration", "Calibración")
+        .CalibrationDetail => ("Five steps, about two minutes.", "Cinco pasos, unos dos minutos.")
+        .ConnectToCalibrate => ("Connect a controller to calibrate it.", "Conecta un mando para calibrarlo.")
+        .InUse => ("Calibration in use until you close the app.", "Calibración en uso hasta que cierres la app.")
+        .CalibrateThis => ("Calibrate this controller", "Calibrar este mando")
+        .StepOf => ("Step {value} of 5", "Paso {value} de 5")
+        .Next => ("Next", "Siguiente")
+        .Finish => ("Finish", "Terminar")
+        .Back => ("Back", "Volver")
+        .Leave => ("Leave", "Salir")
+        .RestTitle => ("Release the sticks", "Suelta los sticks")
+        .RestBody => ("Do not touch anything for three seconds. This measures the real center and the drift.", "No toques nada durante tres segundos. Así se miden el centro real y la deriva.")
+        .LeftTitle => ("Circle the left stick", "Gira el stick izquierdo")
+        .RightTitle => ("Circle the right stick", "Gira el stick derecho")
+        .CircleBody => ("Two slow laps, touching the edge all the way round.", "Dos vueltas lentas, tocando siempre el borde.")
+        .TriggersTitle => ("Press the triggers", "Aprieta los gatillos")
+        .TriggersBody => ("LT and RT, all the way to the stop.", "LT y RT, a fondo hasta el tope.")
+        .ButtonsTitle => ("Press every button", "Pulsa todos los botones")
+        .ButtonsBody => ("One by one, including the D-pad and the sticks. Any button that does not answer stays on the list.", "Uno por uno, con la cruceta y los sticks. El que no responda queda en la lista.")
+        .RestReading => ("Center {name}. Drift {value}.", "Centro {name}. Deriva {value}.")
+        .CircleReading => ("Maximum reach {value}.", "Alcance máximo {value}.")
+        .Missing => ("Not pressed yet: {value}", "Faltan: {value}")
+        .AllAnswered => ("Every button answered.", "Todos los botones respondieron.")
+        .StillMoving => ("Something moved. Release the sticks and hold the pad still for three seconds.", "Algo se movió. Suelta los sticks y deja el mando quieto tres segundos.")
+        .LeftShort => ("The left stick did not go all the way round the edge.", "El stick izquierdo no recorrió todo el borde.")
+        .RightShort => ("The right stick did not go all the way round the edge.", "El stick derecho no recorrió todo el borde.")
+        .TriggerShort => ("{value} did not reach the stop.", "{value} no llegó al tope.")
+        .BothShort => ("LT and RT did not reach the stop.", "LT y RT no llegaron al tope.")
+        .Limits => ("From {value} to {name}", "De {value} a {name}")
+        .Center => ("Center {value}", "Centro {value}")
     }
 }
 
@@ -96,4 +136,22 @@ pub fn advice(l: Lang, a: pad_core.Advice) -> str {
         .ShortTrigger { part, peak } => (Key.ShortTrigger, part.short(), pad_core.plain2(peak))
     }
     tr_value(l, key, value).replace("{name}", name)
+}
+
+/// What a calibration step measured, or nothing while it is not done.
+pub fn reading(l: Lang, r: pad_core.GuideReading) -> str {
+    match r {
+        .Nothing => ""
+        .Rest { x, y, drift } => tr_value(l, .RestReading, pad_core.fixed(drift, 3)).replace("{name}", "${pad_core.signed2(x)}, ${pad_core.signed2(y)}")
+        .Circle { peak } => tr_value(l, .CircleReading, pad_core.plain2(peak))
+        .Triggers { lt, rt } => "LT ${pad_core.plain2(lt)}, RT ${pad_core.plain2(rt)}"
+        .Buttons { missing } => if missing == 0 { tr(l, .AllAnswered) } else { tr_value(l, .Missing, pad_core.button_names(missing)) }
+    }
+}
+
+pub fn problem(l: Lang, p: pad_core.GuideProblem) -> str {
+    match p {
+        .Moving => tr(l, .StillMoving), .LeftShort => tr(l, .LeftShort), .RightShort => tr(l, .RightShort)
+        .LtShort => tr_value(l, .TriggerShort, "LT"), .RtShort => tr_value(l, .TriggerShort, "RT"), .BothShort => tr(l, .BothShort)
+    }
 }

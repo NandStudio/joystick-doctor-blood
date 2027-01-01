@@ -70,6 +70,7 @@ test "the whole screen follows the language" {
 
 priv fn act(mut a: App, move m: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     if m is .Curves { msg } { a.curves.update(msg) }
+    if m == (Msg.Calibration { msg: .Leave }) { a.calibration.active = false }
     if m is .Go { to } { a.go(to, mut cmds) }
     if m == (Msg.Diagnosis { msg: .Start }) { a.diagnosis.phase = .Some(.Rest) }
     cmds
@@ -136,7 +137,7 @@ test "a slider moves by one hundredth with the arrows and bends the plotted poin
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     let (x, before) = a.curves.live(a.diagnosis.now.state)
-    for _ in 0..7 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..8 { press(mut w, mut a, mut sh, .Tab) }
     assert focus_ring(mut w, a, mut sh) >= 1.5
     press(mut w, mut a, mut sh, .Right)
     assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
@@ -154,7 +155,7 @@ test "dragging a slider sets the value under the pointer" {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    for _ in 0..7 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..8 { press(mut w, mut a, mut sh, .Tab) }
     let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
     let r = w.slab.shown.presented[i]
     let y = r.y + r.h * 0.5
@@ -170,10 +171,10 @@ test "the arrows go round the sidebar" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Tab)
-    press(mut w, mut a, mut sh, .Down)
-    assert a.at == .Curves
-    press(mut w, mut a, mut sh, .Down)
-    assert a.at == .Diagnosis
+    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Diagnosis] {
+        press(mut w, mut a, mut sh, .Down)
+        assert a.at == s
+    }
 }
 
 test "a small drift shows uncalibrated and disappears calibrated" {
@@ -182,4 +183,62 @@ test "a small drift shows uncalibrated and disappears calibrated" {
     let after = shown(joystick_doctor.screens.Diagnosis { now, calibrated: true })
     assert !after.contains("+0.05")
     assert after.contains("+0.00, +0.00")
+}
+
+@derive(std.Json) priv struct StepRow { samples: Vec<Vec<f64>>, answer: str }
+@derive(std.Json) priv struct StickRow { inner: f64, outer: f64, center_x: f64 }
+@derive(std.Json) priv struct CalRow { left: StickRow, right: StickRow }
+@derive(std.Json) priv struct GuideRow { steps: Vec<StepRow>, cal: CalRow }
+
+priv fn sees(a: App) -> str {
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    std.text.from_utf8_lossy(w.slab.v.decl.bytes.view_of())
+}
+
+test "a guided calibration ends with the limits Python finds" {
+    provide { std.sys.SystemFs } {
+        let file = std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/guided.json"))?
+        let cases: Vec<GuideRow> = std.json.decode<Vec<GuideRow>>(file)?
+        let latest = std.sync.Mutex.new(open_pad())
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { at: .Calibration }
+        a.update(.Tick, latest, measuring, mut cmds)
+        assert sees(a).contains("Calibrate this controller")
+        a.update(.Calibration { msg: .Start }, latest, measuring, mut cmds)
+        assert sees(a).contains("Step 1 of 5")
+        a.update(.Calibration { msg: .Next }, latest, measuring, mut cmds)
+        assert sees(a).contains("Something moved.")
+        let at_ns: u64 = 0
+        for step in cases[0].steps {
+            for r in step.samples {
+                at_ns += 125000000
+                measuring.with { mut m => m.feed(pad_core.PadState {
+                    lx: r[0].to_f32(), ly: r[1].to_f32(), rx: r[2].to_f32(), ry: r[3].to_f32()
+                    lt: r[4].to_f32(), rt: r[5].to_f32(), held: r[6].to_u32(), at_ns
+                }) }
+            }
+            a.update(.Calibration { msg: .Next }, latest, measuring, mut cmds)
+        }
+        assert !a.calibration.active
+        assert a.calibration.finished
+        assert std.f64.abs(a.curves.cal.left.inner.to_f64() - cases[0].cal.left.inner) < 0.00001
+        assert std.f64.abs(a.curves.cal.left.center_x.to_f64() - cases[0].cal.left.center_x) < 0.00001
+        assert std.f64.abs(a.curves.cal.right.outer.to_f64() - cases[0].cal.right.outer) < 0.00001
+        assert sees(a).contains("Calibration in use")
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+    }
+}
+
+test "Escape leaves the guide" {
+    let a = App { at: .Calibration, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    a.calibration.active = true
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    press(mut w, mut a, mut sh, .Escape)
+    assert !a.calibration.active
 }

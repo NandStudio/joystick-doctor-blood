@@ -98,3 +98,22 @@ pub fn PadState.line(s: PadState) -> str {
     let right = "RS ${signed2(s.rx)},${signed2(s.ry)}"
     "$left  $right  LT ${plain2(s.lt)} RT ${plain2(s.rt)}  DPAD $dpad  [$held]"
 }
+
+pub fn Button.name(b: Button) -> str {
+    match b {
+        .A => "A", .B => "B", .X => "X", .Y => "Y", .Lb => "LB", .Rb => "RB", .Ls => "LS", .Rs => "RS"
+        .Back => "Back", .Start => "Start", .Guide => "Guide", .DpadUp => "D-pad up", .DpadDown => "D-pad down"
+        .DpadLeft => "D-pad left", .DpadRight => "D-pad right", .Lt => "LT", .Rt => "RT"
+    }
+}
+
+/// The buttons set in `bits`, separated by commas.
+pub fn button_names(bits: u32) -> str {
+    let out = ""
+    for b in BUTTONS {
+        if bits & b.bit() == 0 { continue }
+        if !out.is_empty() { out.push(", ") }
+        out.push(b.name())
+    }
+    out
+}
