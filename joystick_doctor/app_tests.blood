@@ -204,13 +204,14 @@ test "a guided calibration ends with the limits Python finds" {
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
         let cmds = ui.Cmds.new<Msg>()
         let a = App { at: .Calibration }
-        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
         assert sees(a).contains("Calibrate this controller")
-        a.update(.Calibration { msg: .Start }, latest, measuring, output, mut cmds)
+        a.update(.Calibration { msg: .Start }, latest, measuring, output, found, mut cmds)
         assert sees(a).contains("Step 1 of 5")
-        a.update(.Calibration { msg: .Next }, latest, measuring, output, mut cmds)
+        a.update(.Calibration { msg: .Next }, latest, measuring, output, found, mut cmds)
         assert sees(a).contains("Something moved.")
         let at_ns: u64 = 0
         for step in cases[0].steps {
@@ -221,7 +222,7 @@ test "a guided calibration ends with the limits Python finds" {
                     lt: r[4].to_f32(), rt: r[5].to_f32(), held: r[6].to_u32(), at_ns
                 }) }
             }
-            a.update(.Calibration { msg: .Next }, latest, measuring, output, mut cmds)
+            a.update(.Calibration { msg: .Next }, latest, measuring, output, found, mut cmds)
         }
         assert !a.calibration.active
         assert a.calibration.finished
@@ -232,6 +233,7 @@ test "a guided calibration ends with the limits Python finds" {
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
     }
 }
 
@@ -263,20 +265,22 @@ test "the button asks for the virtual controller and gives it back" {
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
         output.with { mut o => o.status = .PadLost }
         let cmds = ui.Cmds.new<Msg>()
         let a = App { at: .System }
-        a.update(.System { msg: .Turn { on: true } }, latest, measuring, output, mut cmds)
+        a.update(.System { msg: .Turn { on: true } }, latest, measuring, output, found, mut cmds)
         let asked = output.with { mut o => o.wanted && o.status == joystick_doctor.session.OutputStatus.Off }
         output.with { mut o => o.status = .On { slot: 1 } }
-        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
         a.system.bus = true
         let on = sees(a)
-        a.update(.System { msg: .Turn { on: false } }, latest, measuring, output, mut cmds)
+        a.update(.System { msg: .Turn { on: false } }, latest, measuring, output, found, mut cmds)
         let stopped = output.with { mut o => !o.wanted }
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
         assert asked
         assert on.contains("Games see it as controller 2.")
         assert on.contains("Turn it off")
@@ -341,23 +345,25 @@ test "each controller gets its own profile back" {
         let latest = std.sync.Mutex.new(plugged(1))
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
         let cmds = ui.Cmds.new<Msg>()
         let a = App { folder: "data" }
-        a.update(.Tick, latest, measuring, output, mut cmds)
-        a.update(.Curves { msg: .Turn { knob: .Inner, value: 0.3 } }, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        a.update(.Curves { msg: .Turn { knob: .Inner, value: 0.3 } }, latest, measuring, output, found, mut cmds)
         latest.with { mut v => v = plugged(2) }
-        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
         let second = a.curves.cal.left.inner
         latest.with { mut v => v = plugged(1) }
-        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
         let first = a.curves.cal.left.inner
         std.sys.Fs.write_atomic(joystick_doctor.files.profile_path("data", plugged(2).key()), std.bytes.of_str("nonsense")) ?? ()
         latest.with { mut v => v = plugged(2) }
-        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
         let notice = sees(a)
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
         assert second == 0.10
         assert first == 0.3
         assert notice.contains("was damaged")
@@ -371,15 +377,17 @@ test "the settings of the previous app arrive once and are then this app's own" 
         let latest = std.sync.Mutex.new(plugged(5))
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
         let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
         let cmds = ui.Cmds.new<Msg>()
         let a = App { folder: "data", old_folder: "old" }
-        a.update(.Tick, latest, measuring, output, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
         let told = sees(a)
         a.keep()
         let saved = joystick_doctor.files.load_profile("data", plugged(5).key())
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
         assert a.curves.cal.left.inner == 0.27
         assert told.contains("from the previous app were copied")
         let .Found { profile } = move saved else { assert false; return }
@@ -435,11 +443,13 @@ priv fn show(mut a: App, now: joystick_doctor.session.Snapshot) needs { pad_io.d
     let latest = std.sync.Mutex.new(now)
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+    let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
     let cmds = ui.Cmds.new<Msg>()
-    a.update(.Tick, latest, measuring, output, mut cmds)
+    a.update(.Tick, latest, measuring, output, found, mut cmds)
     let _ = std.sync.Mutex.into_inner(move latest)
     let _ = std.sync.Mutex.into_inner(move measuring)
     let _ = std.sync.Mutex.into_inner(move output)
+    let _ = std.sync.Mutex.into_inner(move found)
 }
 
 test "only the first controller takes the profile that Python named by slot" {
@@ -498,5 +508,37 @@ test "a profile that could not be saved is saved later" {
         assert a.notice is .None
         let .Found { profile } = joystick_doctor.files.load_profile("data", plugged(5).key()) else { assert false; return }
         assert profile.cal.left.inner == 0.3
+    }
+}
+
+test "a controller that does not answer is not the same as none" {
+    let text = shown(joystick_doctor.screens.Diagnosis { now: joystick_doctor.session.Snapshot { silent: true } })
+    assert text.contains("The controller does not answer")
+    assert text.contains("close other programs that use it")
+}
+
+test "with several controllers the sidebar offers each one and asks for the chosen" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot { connected: true, family: .DualShock4 })
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found { devices: [
+            pad_io.source.Device { family: .DualShock4, path: "a" }, pad_io.source.Device { family: .DualShock4, path: "b" }
+            pad_io.source.Device { slot: 2 }
+        ], open: "a" })
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App {}
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        let text = sees(a)
+        a.update(.Open { index: 2 }, latest, measuring, output, found, mut cmds)
+        a.update(.Open { index: 9 }, latest, measuring, output, found, mut cmds)
+        let wanted = found.with { mut f => f.wanted.clone() }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
+        assert text.contains("DualShock 4 (2)")
+        assert text.contains("Xbox controller 3")
+        assert wanted == "xinput:2"
     }
 }

@@ -23,9 +23,9 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 ## Límites conocidos
 
-- Lee mandos de Xbox y otros que usan XInput. Los de PlayStation, Switch y genéricos que admite la app de Python aún no están portados.
+- Lee mandos de Xbox y otros que usan XInput, el DualShock 4, el DualSense y el Switch Pro Controller. El DualShock 3 y los genéricos que admite la app de Python aún no están portados.
+- Los mandos de PlayStation y Switch se probaron con reportes generados y un DualShock 4 virtual, todavía no con mandos reales.
 - No oculta el mando real, así que algunos juegos ven dos.
-- Con varios mandos conectados lee el primero que da Windows, y aún no se puede elegir otro.
 - Dos mandos del mismo modelo comparten perfil.
 - Hasta ahora se ha probado con un mando virtual, no con uno real.
 

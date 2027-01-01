@@ -48,16 +48,33 @@ priv fn entry<Msg>(
     v.describe_radio(chosen)
 }
 
+/// The controllers that are connected, as the window lists them.
+pub struct Pads { pub devices: Vec<pad_io.source.Device> = [], pub open: str = "" }
+
+/// The name of one of them, with a number when it is not the first of its model.
+pub fn Pads.name(pads: Pads, l: joystick_doctor.text.Lang, i: u64) -> str {
+    let d = pads.devices[i].clone()
+    let name = joystick_doctor.text.pad_name(l, d.family, d.slot)
+    let before: u64 = 0
+    for k in 0..i { if d.family != .Xbox && pads.devices[k].family == d.family { before += 1 } }
+    if before == 0 { name } else { "$name (${before + 1})" }
+}
+
 pub fn sidebar<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang
-    now: joystick_doctor.session.Snapshot, at: Screen, go: Screen -> Msg
+    now: joystick_doctor.session.Snapshot, pads: Pads, at: Screen, go: Screen -> Msg, open: u64 -> Msg
 ) {
     let side = v.style(p.bar(ui.Insets.xy(12.0, 16.0)))
     v.col("sidebar", ui.Box { style: side, w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
         v.col("pad", ui.Box { style: v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0) }), gap: 4.0 }) { mut v =>
             v.text("label", joystick_doctor.text.tr(l, .Pad), v.style(p.small()))
-            let name = if now.connected { joystick_doctor.text.tr_value(l, .PadName, "${now.slot + 1}") } else { joystick_doctor.text.tr(l, .NoneYet) }
-            v.text("name", name, v.style(p.strong()))
+            let name = if now.connected { joystick_doctor.text.pad_name(l, now.family, now.slot) } else { joystick_doctor.text.tr(l, .NoneYet) }
+            if pads.devices.len() < 2 { v.text("name", name, v.style(p.strong())) }
+        }
+        if pads.devices.len() > 1 {
+            for i in 0..pads.devices.len() {
+                joystick_doctor.widgets.choice(mut v, p, "pad$i", pads.name(l, i), now.connected && pads.devices[i].id() == pads.open, open(i))
+            }
         }
         v.spacer("gap", .Fill, .Fixed { pt: 12.0 })
         for s in SCREENS { entry(mut v, p, l, s, s == at, go) }

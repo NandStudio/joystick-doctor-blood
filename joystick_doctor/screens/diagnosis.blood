@@ -7,7 +7,7 @@ priv const GAP: f32 = 24.0
 
 @derive(Copy, Eq) pub enum DiagnosisMsg { Start, Cancel, Show { calibrated: bool } }
 
-@derive(Copy, Eq, Show) pub enum Status { Empty, Lost, Live, Reading }
+@derive(Copy, Eq, Show) pub enum Status { Empty, Silent, Lost, Live, Reading }
 
 pub struct Diagnosis {
     pub now: joystick_doctor.session.Snapshot = joystick_doctor.session.Snapshot {}
@@ -19,15 +19,16 @@ pub struct Diagnosis {
 }
 
 pub fn Diagnosis.status(d: Diagnosis) -> Status {
-    if !d.now.connected { return if d.now.lost { .Lost } else { .Empty } }
+    if !d.now.connected { return if d.now.silent { .Silent } else if d.now.lost { .Lost } else { .Empty } }
     if d.phase is .Some(_) { .Reading } else { .Live }
 }
 
 priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, d: Diagnosis, send: DiagnosisMsg -> Msg) {
     let (title, detail) = match d.status() {
         .Empty => (joystick_doctor.text.tr(l, .NoPad), joystick_doctor.text.tr(l, .ConnectPad))
+        .Silent => (joystick_doctor.text.tr(l, .Silent), joystick_doctor.text.tr(l, .SilentWhy))
         .Lost => (joystick_doctor.text.tr(l, .Lost), joystick_doctor.text.tr(l, .PlugBack))
-        .Live => (joystick_doctor.text.tr_value(l, .PadName, "${d.now.slot + 1}"), joystick_doctor.text.tr(l, .TwelveSeconds))
+        .Live => (joystick_doctor.text.pad_name(l, d.now.family, d.now.slot), joystick_doctor.text.tr(l, .TwelveSeconds))
         .Reading => (
             if d.phase is .Some(phase) { joystick_doctor.text.instruction(l, phase) } else { "" },
             joystick_doctor.text.tr_value(l, .SecondsLeft, pad_core.fixed((d.remaining_ns / 100000000).to_f32() / 10.0, 1))

@@ -36,21 +36,23 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
     } catch { std.sys.IoError { .. } => .None }
 }
 
-priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str) -> bool needs { std.tasks.Tasks, std.sys.Fs, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
+priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str) -> bool needs { std.tasks.Tasks, std.sys.Fs, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+    let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
     let control = joystick_doctor.session.Control.new()
     let opened = false
     scope {
-        let reader = fork { joystick_doctor.session.read_loop(latest, measuring, output, control)? }
-        opened = joystick_doctor.app.run(latest, measuring, output, lang, fonts, folder, old_folder)
+        let reader = fork { joystick_doctor.session.read_loop(latest, measuring, output, found, control)? }
+        opened = joystick_doctor.app.run(latest, measuring, output, found, lang, fonts, folder, old_folder)
         control.stop()
         let _ = reader.join()
     }
     let _ = std.sync.Mutex.into_inner(move latest)
     let _ = std.sync.Mutex.into_inner(move measuring)
     let _ = std.sync.Mutex.into_inner(move output)
+    let _ = std.sync.Mutex.into_inner(move found)
     opened
 }
 

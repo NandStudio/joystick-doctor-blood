@@ -10,13 +10,14 @@ priv fn wait_until(ready: || -> bool) -> bool {
 
 @tag("driver") @timeout(ms: 12000)
 test "the reader counts new packets and notices when the pad leaves" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.timer.Timer } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer } {
         let pacer = pad_io.timer.open(125)?
         errdefer pacer.close()
         let pad = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
         let measuring = std.sync.Mutex.new(Measuring {})
         let output = std.sync.Mutex.new(Output {})
+        let found = std.sync.Mutex.new(Found {})
         let control = Control.new()
         let counted: u64 = 0
         let opened = false
@@ -24,7 +25,7 @@ test "the reader counts new packets and notices when the pad leaves" {
         let cancelled = false
         let rate: u32 = 0
         scope {
-            let worker = fork { read_loop(latest, measuring, output, control)? }
+            let worker = fork { read_loop(latest, measuring, output, found, control)? }
             opened = wait_until() {
                 pad.send(pad_core.PadState { rx: 1.0 }) ?? ()
                 let now = look(latest)
@@ -48,6 +49,7 @@ test "the reader counts new packets and notices when the pad leaves" {
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
         assert opened
         assert counted >= 190
         assert left
@@ -59,18 +61,19 @@ test "the reader counts new packets and notices when the pad leaves" {
 
 @tag("driver") @timeout(ms: 12000)
 test "the virtual pad receives the calibrated stick and is never read as the source" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.timer.Timer } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer } {
         let source = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
         let measuring = std.sync.Mutex.new(Measuring {})
         let output = std.sync.Mutex.new(Output {})
+        let found = std.sync.Mutex.new(Found {})
         let control = Control.new()
         let ready = false
         let calibrated = false
         let apart = false
         let stopped = false
         scope {
-            let worker = fork { read_loop(latest, measuring, output, control)? }
+            let worker = fork { read_loop(latest, measuring, output, found, control)? }
             ready = wait_until() {
                 source.send(pad_core.PadState { lx: 0.5 }) ?? ()
                 look(latest).state.lx > 0.49
@@ -91,6 +94,7 @@ test "the virtual pad receives the calibrated stick and is never read as the sou
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
         assert ready
         assert calibrated
         assert apart
@@ -105,18 +109,19 @@ priv fn a_held_somewhere() -> bool needs { pad_io.xinput.XInput } {
 
 @tag("driver") @timeout(ms: 12000)
 test "losing the pad releases every button and says why" {
-    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.timer.Timer } {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer } {
         let source = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
         let measuring = std.sync.Mutex.new(Measuring {})
         let output = std.sync.Mutex.new(Output { wanted: true })
+        let found = std.sync.Mutex.new(Found {})
         let control = Control.new()
         let held = false
         let lost = false
         let free = false
         let adopted = false
         scope {
-            let worker = fork { read_loop(latest, measuring, output, control)? }
+            let worker = fork { read_loop(latest, measuring, output, found, control)? }
             held = wait_until() {
                 source.send(pad_core.PadState { held: pad_core.Button.A.bit() }) ?? ()
                 if output_status(output) is .On { slot } {
@@ -135,6 +140,7 @@ test "losing the pad releases every button and says why" {
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
         let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
         assert held
         assert lost
         assert free
@@ -149,4 +155,59 @@ test "the output calibrates first and remaps what is left" {
     assert sent.lx == 0.0
     assert sent.lt == 1.0
     assert !sent.pressed(.A)
+}
+
+@tag("driver") @timeout(ms: 15000)
+test "a DualShock 4 drives the virtual Xbox controller, and another pad takes over when asked" {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer } {
+        let xbox = pad_io.vigem.open()?
+        errdefer xbox.close()
+        let source = pad_io.vigem.open_ds4()?
+        let latest = std.sync.Mutex.new(Snapshot {})
+        let measuring = std.sync.Mutex.new(Measuring {})
+        let output = std.sync.Mutex.new(Output {})
+        let found = std.sync.Mutex.new(Found {})
+        let control = Control.new()
+        let family: pad_core.Family = .Xbox
+        let passed = false
+        let own_hidden = false
+        let switched = false
+        let back = false
+        scope {
+            let worker = fork { read_loop(latest, measuring, output, found, control)? }
+            let _ = wait_until() { found.with { mut f => f.devices.len() == 2 } }
+            found.with { mut f => for d in f.devices { if d.family == .DualShock4 { f.wanted = d.id() } } }
+            let _ = wait_until() { look(latest).family == .DualShock4 && look(latest).connected }
+            family = look(latest).family
+            output.with { mut o => o.wanted = true }
+            passed = wait_until() {
+                source.send_ds4(pad_io.vigem.Ds4Report { lx: 255, l2: 255, buttons: 0x28 }) ?? ()
+                if output_status(output) is .On { slot } {
+                    if pad_io.xinput.read(slot, 0) is .Some(s) { s.pressed(.A) && s.lx == 1.0 && s.lt == 1.0 && s.rt == 0.0 } else { false }
+                } else { false }
+            }
+            // Two looks of the watcher later, the virtual controller is still not offered.
+            let end = std.perf.now_ns() + 600000000
+            while std.perf.now_ns() < end { }
+            own_hidden = found.with { mut f => f.devices.len() == 2 }
+            let ds4 = found.with { mut f => f.open.clone() }
+            found.with { mut f => for d in f.devices { if d.family == .Xbox { f.wanted = d.id() } } }
+            switched = wait_until() { look(latest).family == .Xbox && look(latest).connected }
+            xbox.close()
+            // Losing one turns the virtual controller off, and the other is read again.
+            back = wait_until() { found.with { mut f => f.open == ds4 } && output_status(output) == OutputStatus.PadLost }
+            source.close()
+            control.stop()
+            let _ = worker.join()
+        }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
+        assert family == .DualShock4
+        assert passed
+        assert own_hidden
+        assert switched
+        assert back
+    }
 }

@@ -1,8 +1,8 @@
 namespace joystick_doctor.session
 
-/// Follow the first controller that appears.
-pub const ANY_SLOT: u32 = 4
 pub const READ_HZ: u32 = 250
+/// How many readings pass between looks at which controller to open.
+priv const LOOK_EVERY: u32 = 50
 /// While the virtual controller is on, since every wait between readings is delay in the game.
 pub const DRIVE_HZ: u32 = 1000
 /// The measurements keep the pace of READ_HZ, with room for a beat that comes early.
@@ -15,12 +15,16 @@ pub struct Snapshot {
     pub packets: u64 = 0
     /// Time between the last two new packets.
     pub gap_ns: u64 = 0
-    pub slot: u32 = ANY_SLOT
+    pub family: pad_core.Family = .Xbox
+    /// The XInput slot, or `NO_SLOT`.
+    pub slot: u32 = pad_io.source.NO_SLOT
     pub vendor: u32 = 0
     pub product: u32 = 0
     pub connected: bool = false
     /// A pad was open and left.
     pub lost: bool = false
+    /// There are controllers but none answers.
+    pub silent: bool = false
     /// Readings in the last second.
     pub rate_hz: u32 = 0
 }
@@ -75,87 +79,167 @@ pub fn Output.mix(mut o: Output, s: pad_core.PadState) -> pad_core.PadState {
 /// Names the profile of the pad. Without USB identifiers the slot tells pads apart.
 pub fn Snapshot.key(s: Snapshot) -> pad_core.ProfileKey {
     let product = if s.vendor == 0 { s.slot } else { s.product }
-    pad_core.ProfileKey { backend: "xinput", vendor: s.vendor, product }
+    pad_core.ProfileKey { backend: s.family.backend(), vendor: s.vendor, product }
 }
 
-/// How the window steers the reader thread.
-pub struct Control {
-    wanted: std.sync.Atomic<u32>
-    stopping: std.sync.Atomic<bool>
+/// The controllers that are connected, and which one the window asked for.
+pub struct Found {
+    pub devices: Vec<pad_io.source.Device> = []
+    /// The `id` of the one to read. Empty for the first that answers.
+    pub wanted: str = ""
+    /// The `id` of the one being read.
+    pub open: str = ""
+    /// Grows each time the list changes.
+    pub changes: u32 = 0
 }
 
-pub fn Control.new() -> Control {
-    Control { wanted: std.sync.Atomic.new(ANY_SLOT), stopping: std.sync.Atomic.new(false) }
-}
+/// How the window stops the reader thread.
+pub struct Control { stopping: std.sync.Atomic<bool> }
+
+pub fn Control.new() -> Control { Control { stopping: std.sync.Atomic.new(false) } }
 
 pub fn Control.stop(c: Control) { c.stopping.store(true, .Release) }
 
 pub fn look(latest: std.sync.Mutex<Snapshot>) -> Snapshot { latest.with { mut v => v } }
 
-priv fn pick_slot(wanted: u32) -> u32 needs { pad_io.xinput.XInput } {
-    if wanted < pad_io.xinput.SLOTS { return wanted }
-    for i in 0..pad_io.xinput.SLOTS { if pad_io.xinput.poll(i, 0) is .Some(_) { return i } }
-    ANY_SLOT
+priv const WATCH_HZ: u32 = 10
+/// Listing HID devices opens every one, so without news it waits about this many looks.
+priv const LIST_EVERY: u32 = 40
+/// Windows announces a controller a moment before it can be opened.
+priv const LISTS_AFTER_NEWS: u32 = 4
+
+/// Keeps the list of connected controllers up to date until `Control.stop` is called.
+priv fn watch_loop(found: std.sync.Mutex<Found>, output: std.sync.Mutex<Output>, control: Control) needs {
+    pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer
+} fails { pad_io.timer.TimerError } {
+    let pacer = pad_io.timer.open(WATCH_HZ)?
+    let hid: Vec<pad_io.source.Device> = []
+    let stamp: u32 = 0
+    let turn: u32 = 0
+    let news: u32 = 0
+    while !control.stopping.load(.Acquire) {
+        if turn % 2 == 0 {
+            let now = pad_io.hid.Hid.stamp()
+            if now != stamp { news = LISTS_AFTER_NEWS; stamp = now }
+            if news > 0 || turn % LIST_EVERY == 0 {
+                hid = pad_io.source.known(pad_io.hid.list())
+                if news > 0 { news -= 1 }
+            }
+            let all = hid.clone()
+            for d in pad_io.source.xbox() { all.push(d.clone()) }
+            // The virtual controller of this app is not one to read.
+            let own = output.with { mut o => if o.status is .On { slot } { slot } else { pad_io.source.NO_SLOT } }
+            found.with { mut f =>
+                let now: Vec<pad_io.source.Device> = []
+                for d in all { if d.slot == pad_io.source.NO_SLOT || d.slot != own { now.push(d.clone()) } }
+                if now != f.devices { f.devices = now; f.changes += 1 }
+            }
+        }
+        turn += 1
+        pacer.wait()
+    }
+    pacer.close()
 }
 
-/// The pad being read and how often it answers.
+/// The controller being read and how often it answers.
 priv struct Reader {
-    slot: u32 = ANY_SLOT
-    vendor: u32 = 0
-    product: u32 = 0
-    packet: u32 = 0
+    source: pad_io.source.Source = pad_io.source.closed()
+    open: bool = false
     last_ns: u64 = 0
     idle: u32 = 0
     reads: u32 = 0
     second_ns: u64 = 0
     fed_ns: u64 = 0
+    /// When to ask again the ones that did not answer, unless the list changes before.
+    retry_ns: u64 = 0
+    changes: u32 = 0
 }
 
-/// One reading, shared with the window. Nothing when no pad answers.
-priv fn Reader.step(
-    mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, control: Control
-) -> Option<pad_core.PadState> needs { pad_io.xinput.XInput } {
-    // Asking Windows about an empty slot is slow, so look for a pad twice a second.
-    if r.slot == ANY_SLOT && r.idle % (READ_HZ / 2) == 0 {
-        r.slot = pick_slot(control.wanted.load(.Acquire))
-        if r.slot != ANY_SLOT {
-            let (vendor, product) = pad_io.xinput.usb_id(r.slot)
-            r.vendor = vendor
-            r.product = product
+priv const RETRY_NS: u64 = 3000000000
+
+/// Opens the controller the window asked for, or the first that answers.
+priv fn Reader.find(mut r: Reader, found: std.sync.Mutex<Found>, latest: std.sync.Mutex<Snapshot>) needs { pad_io.xinput.XInput, pad_io.hid.Hid } {
+    let (devices, wanted, changes) = found.with { mut f => (f.devices.clone(), f.wanted.clone(), f.changes) }
+    if changes == r.changes && std.perf.now_ns() < r.retry_ns { return }
+    r.changes = changes
+    let order: Vec<pad_io.source.Device> = []
+    for d in devices { if d.id() == wanted { order.push(d.clone()) } }
+    for d in devices { if d.id() != wanted { order.push(d.clone()) } }
+    for d in order {
+        if pad_io.source.open(d) is .Some(s) {
+            r.source = s
+            r.open = true
+            found.with { mut f => f.open = d.id() }
+            return
         }
     }
+    r.retry_ns = std.perf.now_ns() + RETRY_NS
+    let silent = order.len() > 0
+    latest.with { mut v => v.silent = silent }
+}
+
+/// The window asked for another controller that is connected.
+priv fn Reader.replaced(r: Reader, found: std.sync.Mutex<Found>) -> bool {
+    found.with { mut f =>
+        let other = false
+        if r.open && !f.wanted.is_empty() && f.wanted != f.open {
+            for d in f.devices { if d.id() == f.wanted { other = true } }
+        }
+        other
+    }
+}
+
+priv fn Reader.leave(mut r: Reader, found: std.sync.Mutex<Found>, measuring: std.sync.Mutex<Measuring>) needs { pad_io.hid.Hid } {
+    r.source.close()
+    r = Reader {}
+    found.with { mut f => f.open = "" }
+    measuring.with { mut v => v.cancel() }
+}
+
+/// One reading, shared with the window. Nothing when no controller answers.
+priv fn Reader.step(
+    mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, found: std.sync.Mutex<Found>
+) -> Option<pad_core.PadState> needs { pad_io.xinput.XInput, pad_io.hid.Hid } {
+    if r.idle % LOOK_EVERY == 0 {
+        if r.replaced(found) { r.leave(found, measuring); r.find(found, latest) }
+        if !r.open { r.find(found, latest) }
+    }
     r.idle += 1
-    if r.slot == ANY_SLOT { return .None }
-    let now = std.perf.now_ns()
-    let .Some(got) = pad_io.xinput.poll(r.slot, now) else {
-        measuring.with { mut v => v.cancel() }
+    if !r.open { return .None }
+    let .Reading { state, fresh } = r.source.poll() else {
+        // Another one takes its place, and this one only comes back if it is asked for again.
+        found.with { mut f => if f.wanted == f.open { f.wanted = "" } }
+        r.leave(found, measuring)
+        r.idle = 1
         latest.with { mut v => v = Snapshot { packets: v.packets, lost: true } }
-        r = Reader { idle: 1 }
         return .None
     }
+    let now = std.perf.now_ns()
     r.reads += 1
     let rate: Option<u32> = if now - r.second_ns >= 1000000000 { .Some(r.reads) } else { .None }
     if rate is .Some(_) { r.reads = 0; r.second_ns = now }
+    let s = r.source
     latest.with { mut v =>
-        if !v.connected || got.packet != r.packet {
+        if !v.connected || fresh {
             v.gap_ns = if v.connected && r.last_ns != 0 { now - r.last_ns } else { 0 }
             v.packets += 1
             r.last_ns = now
         }
-        v.state = got.state
-        v.slot = r.slot
-        v.vendor = r.vendor
-        v.product = r.product
+        v.state = state
+        v.family = s.family
+        v.slot = s.slot
+        v.vendor = s.vendor
+        v.product = s.product
         v.connected = true
         v.lost = false
+        v.silent = false
         if rate is .Some(hz) { v.rate_hz = if hz > 1 { hz } else { 0 } }
     }
     if now - r.fed_ns >= FEED_EVERY_NS {
         r.fed_ns = now
-        measuring.with { mut v => v.feed(got.state) }
+        measuring.with { mut v => v.feed(state) }
     }
-    r.packet = got.packet
-    .Some(got.state)
+    .Some(state)
 }
 
 priv fn output_wanted(output: std.sync.Mutex<Output>) -> bool { output.with { mut o => o.wanted } }
@@ -168,8 +252,8 @@ priv fn finish(output: std.sync.Mutex<Output>, status: OutputStatus) {
 /// Copies the pad into a virtual one until the window stops it or the pad leaves.
 priv fn drive(
     mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>
-    output: std.sync.Mutex<Output>, control: Control
-) needs { pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem } {
+    output: std.sync.Mutex<Output>, found: std.sync.Mutex<Found>, control: Control
+) needs { pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem } {
     let pacer = try { pad_io.timer.open(DRIVE_HZ)? } catch {
         pad_io.timer.TimerError { .. } => { finish(output, .Failed { code: 0 }); return }
     }
@@ -182,7 +266,7 @@ priv fn drive(
     let end: OutputStatus = .Off
     while !control.stopping.load(.Acquire) {
         pacer.wait()
-        let .Some(state) = r.step(latest, measuring, control) else { end = .PadLost; break }
+        let .Some(state) = r.step(latest, measuring, found) else { end = .PadLost; break }
         let (wanted, sent) = output.with { mut o => (o.wanted, o.mix(state)) }
         if !wanted { break }
         let code = try { pad.send(sent)?; 0u32 } catch { pad_io.vigem.VigemError.SendFailed { code } => code, _ => 0 }
@@ -199,14 +283,20 @@ priv fn drive(
 
 /// Reads, and drives the virtual controller when asked, until `Control.stop` is called.
 pub fn read_loop(
-    latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, output: std.sync.Mutex<Output>, control: Control
-) needs { pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem } fails { pad_io.timer.TimerError } {
+    latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, output: std.sync.Mutex<Output>
+    found: std.sync.Mutex<Found>, control: Control
+) needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.timer.Timer, pad_io.vigem.Vigem } fails { pad_io.timer.TimerError } {
     let pacer = pad_io.timer.open(READ_HZ)?
-    let r = Reader {}
-    while !control.stopping.load(.Acquire) {
-        pacer.wait()
-        let found = r.step(latest, measuring, control) is .Some(_)
-        if found && output_wanted(output) { drive(mut r, latest, measuring, output, control) }
+    scope {
+        let watcher = fork { watch_loop(found, output, control)? }
+        let r = Reader {}
+        while !control.stopping.load(.Acquire) {
+            pacer.wait()
+            let connected = r.step(latest, measuring, found) is .Some(_)
+            if connected && output_wanted(output) { drive(mut r, latest, measuring, output, found, control) }
+        }
+        r.source.close()
+        let _ = watcher.join()
     }
     pacer.close()
 }

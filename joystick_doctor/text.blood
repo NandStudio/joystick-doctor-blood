@@ -5,7 +5,7 @@ namespace joystick_doctor.text
 @derive(Copy, Eq, Show)
 pub enum Key {
     Diagnosis, Pad, NoneYet, WaitingPad
-    NoPad, ConnectPad, Lost, PlugBack, PadName, TwelveSeconds
+    NoPad, ConnectPad, Lost, PlugBack, Silent, SilentWhy, PadName, TwelveSeconds
     KeepStill, FullCircles, FullTriggers, SecondsLeft
     RunDiagnosis, RunAgain, Cancel, Score
     RestAgain, NoChange, Deadzone, Recenter, ShortRange, ShortTrigger
@@ -30,9 +30,9 @@ pub enum Key {
     RemoveAllAsk, KeepRules
 }
 
-pub const KEYS: [Key; 151] = [
+pub const KEYS: [Key; 153] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
-    .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
+    .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
     .RunDiagnosis, .RunAgain, .Cancel, .Score
     .RestAgain, .NoChange, .Deadzone, .Recenter, .ShortRange, .ShortTrigger
@@ -67,6 +67,8 @@ priv fn both(k: Key) -> (str, str) {
         .ConnectPad => ("Connect one by USB or Bluetooth.", "Conecta uno por USB o Bluetooth.")
         .Lost => ("The controller was disconnected", "El mando se desconectó")
         .PlugBack => ("Plug it back in and it will open again.", "Vuelve a conectarlo y se abrirá de nuevo.")
+        .Silent => ("The controller does not answer", "El mando no responde")
+        .SilentWhy => ("Turn it on, or close other programs that use it.", "Enciéndelo, o cierra otros programas que lo usen.")
         .PadName => ("Xbox controller {value}", "Mando Xbox {value}")
         .TwelveSeconds => ("The diagnosis takes 12 seconds.", "El diagnóstico dura 12 segundos.")
         .KeepStill => ("Keep the pad still", "Mantén el mando quieto")
@@ -220,6 +222,14 @@ pub fn tr(l: Lang, k: Key) -> str {
 
 /// `tr` with its `{value}` filled in.
 pub fn tr_value(l: Lang, k: Key, value: str) -> str { tr(l, k).replace("{value}", value) }
+
+/// The name of a controller. Only the Xbox ones have a player number.
+pub fn pad_name(l: Lang, f: pad_core.Family, slot: u32) -> str {
+    match f {
+        .Xbox => tr_value(l, .PadName, "${slot + 1}")
+        .DualShock4 => "DualShock 4", .DualSense => "DualSense", .SwitchPro => "Switch Pro Controller"
+    }
+}
 
 pub fn instruction(l: Lang, phase: pad_core.Phase) -> str {
     tr(l, match phase { .Rest => .KeepStill, .Range => .FullCircles, .Triggers => .FullTriggers })

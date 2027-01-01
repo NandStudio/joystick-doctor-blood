@@ -23,9 +23,9 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 
 ## Known limits
 
-- It reads Xbox controllers and others that use XInput. The PlayStation, Switch and generic ones that the Python app supports are not ported yet.
+- It reads Xbox controllers and others that use XInput, the DualShock 4, the DualSense and the Switch Pro Controller. The DualShock 3 and the generic ones that the Python app supports are not ported yet.
+- The PlayStation and Switch controllers were tested with generated reports and a virtual DualShock 4, not yet with real ones.
 - It does not hide the real controller, so some games see two.
-- With several controllers connected it reads the first one Windows lists, and you cannot choose another yet.
 - Two controllers of the same model share a profile.
 - So far it has been tested with a virtual controller, not with a real one.
 
