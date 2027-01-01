@@ -1,0 +1,11 @@
+namespace joystick_doctor.theme
+
+// Neutral greys with one accent, the ink itself: the pad and its numbers carry the contrast.
+pub fn paper() -> ui.Color { ui.Color.from_rgb(0xebebeb, 1.0) }
+pub fn surface() -> ui.Color { ui.Color.from_rgb(0xdedede, 1.0) }
+pub fn ink() -> ui.Color { ui.Color.from_rgb(0x1e1e1e, 1.0) }
+pub fn muted() -> ui.Color { ui.Color.from_rgb(0x5d5d5d, 1.0) }
+pub fn line() -> ui.Color { ui.Color.from_rgb(0x7a7a7a, 1.0) }
+
+pub fn title() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 25.0 } } }
+pub fn quiet() -> ui.Style { ui.Style { color: .Some(muted()), font: ui.Font { size_pt: 13.0 } } }

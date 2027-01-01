@@ -1,0 +1,22 @@
+namespace joystick_doctor.app
+
+priv fn shown(a: App) -> str {
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    std.text.from_utf8_lossy(w.slab.v.decl.bytes.view_of())
+}
+
+test "without a controller the window says so" {
+    assert shown(App {}).contains("No controller open")
+}
+
+test "the window shows the live state" {
+    let now = joystick_doctor.session.Snapshot {
+        connected: true, slot: 0, state: pad_core.PadState { lx: 0.5, ly: -0.25 }
+    }
+    let text = shown(App { now })
+    assert text.contains("Xbox controller 1")
+    assert text.contains("LS +0.50,-0.25")
+    assert !text.contains("No controller open")
+}

@@ -13,15 +13,38 @@ pub fn listing(pads: [Option<pad_core.PadState>]) -> str {
     if out.is_empty() { "No controller found\n" } else { out }
 }
 
-pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    let args = std.os.args()
-    if args.len() > 0 && args[0] == "--list" {
-        provide { pad_io.xinput.XInput } {
-            let pads: Vec<Option<pad_core.PadState>> = []
-            for slot in 0..pad_io.xinput.SLOTS { pads.push(pad_io.xinput.read(slot, 0)) }
-            std.sys.Stdio.write_out(listing(pads))?
-        }
-        return
+priv fn list_pads() needs { std.sys.Stdio, pad_io.xinput.XInput } fails { std.sys.IoError } {
+    let pads: Vec<Option<pad_core.PadState>> = []
+    for slot in 0..pad_io.xinput.SLOTS { pads.push(pad_io.xinput.read(slot, 0)) }
+    std.sys.Stdio.write_out(listing(pads))?
+}
+
+priv fn open_window() -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
+    let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
+    let control = joystick_doctor.session.Control.new()
+    let opened = false
+    scope {
+        let reader = fork { joystick_doctor.session.read_loop(latest, control)? }
+        opened = joystick_doctor.app.run(latest)
+        control.stop()
+        let _ = reader.join()
     }
-    std.sys.Stdio.write_out("${banner()}\n")?
+    let _ = std.sync.Mutex.into_inner(move latest)
+    opened
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let first = if args.len() > 0 { args[0].clone() } else { "" }
+    if first == "--version" {
+        std.sys.Stdio.write_out("${banner()}\n")?
+        return 0
+    }
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
+        if first == "--list" {
+            list_pads()?
+            return 0
+        }
+        if open_window() { 0 } else { 1 }
+    }
 }
