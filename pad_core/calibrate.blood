@@ -1,0 +1,62 @@
+namespace pad_core
+
+@derive(Copy, Eq)
+pub struct StickCal {
+    pub inner: f32 = 0.10
+    pub outer: f32 = 0.98
+    pub center_x: f32 = 0.0
+    pub center_y: f32 = 0.0
+    pub curve: f32 = 1.0
+    pub invert_x: bool = false
+    pub invert_y: bool = false
+}
+
+@derive(Copy, Eq)
+pub struct TriggerCal { pub inner: f32 = 0.04, pub outer: f32 = 0.98, pub curve: f32 = 1.0 }
+
+@derive(Copy, Eq)
+pub struct Calibration {
+    pub left: StickCal = StickCal {}
+    pub right: StickCal = StickCal {}
+    pub lt: TriggerCal = TriggerCal {}
+    pub rt: TriggerCal = TriggerCal {}
+}
+
+priv fn finite(x: f32, fallback: f32) -> f64 { (if std.f32.is_finite(x) { x } else { fallback }).to_f64() }
+
+/// How far out something between rest and full travel lands, from 0 to 1.
+priv fn shape(travel: f64, inner: f64, outer: f64, curve: f64) -> f64 {
+    let low = std.f64.clamp(inner, 0.0, 0.95)
+    let high = std.f64.max(low + 0.01, std.f64.min(outer, 1.0))
+    if travel <= low || travel < 0.000000001 { return 0.0 }
+    let along = (std.f64.min(travel, high) - low) / (high - low)
+    std.f64.clamp(std.f64.pow(along, std.f64.clamp(curve, 0.2, 4.0)), 0.0, 1.0)
+}
+
+pub fn StickCal.shape(c: StickCal, travel: f64) -> f64 {
+    let d = StickCal {}
+    shape(travel, finite(c.inner, d.inner), finite(c.outer, d.outer), finite(c.curve, d.curve))
+}
+
+pub fn StickCal.apply(c: StickCal, x: f32, y: f32) -> (f32, f32) {
+    let dx = x.to_f64() - finite(c.center_x, 0.0)
+    let dy = y.to_f64() - finite(c.center_y, 0.0)
+    let travel = std.f64.hypot(dx, dy)
+    let out = c.shape(travel)
+    if out <= 0.0 { return (0.0, 0.0) }
+    let ox = dx / travel * out
+    let oy = dy / travel * out
+    ((if c.invert_x { -ox } else { ox }).to_f32(), (if c.invert_y { -oy } else { oy }).to_f32())
+}
+
+pub fn TriggerCal.apply(c: TriggerCal, x: f32) -> f32 {
+    let d = TriggerCal {}
+    shape(x.to_f64(), finite(c.inner, d.inner), finite(c.outer, d.outer), finite(c.curve, d.curve)).to_f32()
+}
+
+/// What the game should receive for a raw reading. Buttons pass through.
+pub fn apply(s: PadState, c: Calibration) -> PadState {
+    let (lx, ly) = c.left.apply(s.lx, s.ly)
+    let (rx, ry) = c.right.apply(s.rx, s.ry)
+    PadState { lx, ly, rx, ry, lt: c.lt.apply(s.lt), rt: c.rt.apply(s.rt), ..s }
+}

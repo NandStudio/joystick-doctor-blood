@@ -1,0 +1,53 @@
+namespace pad_core
+
+@derive(std.Json) priv struct StickRow {
+    inner: f64, outer: f64, center_x: f64, center_y: f64, curve: f64, invert_x: bool, invert_y: bool
+}
+@derive(std.Json) priv struct TriggerRow { inner: f64, outer: f64, curve: f64 }
+@derive(std.Json) priv struct CalRow { left: StickRow, right: StickRow, lt: TriggerRow, rt: TriggerRow }
+@derive(std.Json) priv struct CalibrateCase { cal: CalRow, r#in: Vec<Vec<f64>>, out: Vec<Vec<f64>> }
+
+priv fn stick_of(r: StickRow) -> StickCal {
+    StickCal {
+        inner: r.inner.to_f32(), outer: r.outer.to_f32(), center_x: r.center_x.to_f32(), center_y: r.center_y.to_f32()
+        curve: r.curve.to_f32(), invert_x: r.invert_x, invert_y: r.invert_y
+    }
+}
+
+priv fn trigger_of(r: TriggerRow) -> TriggerCal {
+    TriggerCal { inner: r.inner.to_f32(), outer: r.outer.to_f32(), curve: r.curve.to_f32() }
+}
+
+test "calibration agrees with the Python engine" {
+    provide { std.sys.SystemFs } {
+        let cases: Vec<CalibrateCase> = std.json.decode<Vec<CalibrateCase>>(pad_core.fixture.read("calibrate")?)?
+        assert cases.len() == 60
+        for c in cases {
+            let cal = Calibration {
+                left: stick_of(c.cal.left), right: stick_of(c.cal.right), lt: trigger_of(c.cal.lt), rt: trigger_of(c.cal.rt)
+            }
+            for i in 0..c.r#in.len() {
+                let got = apply(pad_core.fixture.sample(c.r#in[i]), cal)
+                let want = c.out[i]
+                assert pad_core.fixture.close(got.lx, want[0])
+                assert pad_core.fixture.close(got.ly, want[1])
+                assert pad_core.fixture.close(got.rx, want[2])
+                assert pad_core.fixture.close(got.ry, want[3])
+                assert pad_core.fixture.close(got.lt, want[4])
+                assert pad_core.fixture.close(got.rt, want[5])
+                assert got.held == want[6].to_u32()
+            }
+        }
+    }
+}
+
+test "settings that are not numbers fall back to the defaults" {
+    let nan = std.f32.NAN
+    let broken = Calibration {
+        left: StickCal { inner: nan, outer: std.f32.INFINITY, center_x: nan, center_y: nan, curve: nan }
+        lt: TriggerCal { inner: nan, outer: nan, curve: nan }
+    }
+    let s = PadState { lx: 0.5, ly: -0.3, lt: 0.6, at_ns: 7 }
+    assert apply(s, broken) == apply(s, Calibration {})
+    assert apply(s, broken).at_ns == 7
+}
