@@ -41,3 +41,37 @@ test "any bytes are safe to read as a descriptor" (seed: u64, mut t: std.Tape) {
 }
 
 priv const COMMON: [u8; 12] = [0x05, 0x09, 0x15, 0x25, 0x75, 0x95, 0x81, 0x85, 0xA4, 0xB4, 0x19, 0x29]
+
+test "pads are read from their descriptor as the Python engine does" {
+    provide { std.sys.SystemFs } {
+        for c in layout_cases()? {
+            let .Some(l) = layout(pad_core.fixture.bytes(c.descriptor)) else { assert false; continue }
+            let last = PadState {}
+            let shared = false
+            for r in c.reads {
+                let got = parse_layout(pad_core.fixture.bytes(r.data), l, last, mut shared, USUAL_BUTTONS, 0)
+                let .Some(row) = r.out else { assert got is .None; continue }
+                let .Some(s) = got else { assert false; continue }
+                assert pad_core.fixture.agrees(s, row)
+                last = s
+            }
+        }
+    }
+}
+
+test "a stick that counts below zero moves to both sides" {
+    // Two axes of one byte from -127 to 127.
+    let .Some(l) = layout([0x05, 1, 0x09, 0x30, 0x09, 0x31, 0x15, 0x81, 0x25, 0x7F, 0x75, 8, 0x95, 2, 0x81, 2]) else { assert false; return }
+    let shared = false
+    let .Some(s) = parse_layout([0x81, 0x7F], l, PadState {}, mut shared, USUAL_BUTTONS, 0) else { assert false; return }
+    assert s.lx == -1.0
+    assert s.ly == -1.0
+}
+
+test "a button of the map can be a trigger and the rest are left alone" {
+    let .Some(l) = layout([0x05, 9, 0x19, 1, 0x29, 8, 0x15, 0, 0x25, 1, 0x75, 1, 0x95, 8, 0x81, 2]) else { assert false; return }
+    let shared = false
+    let .Some(s) = parse_layout([0b101], l, PadState {}, mut shared, [.Lt, .A], 0) else { assert false; return }
+    assert s.lt == 1.0
+    assert s.held == 0
+}

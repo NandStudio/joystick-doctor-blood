@@ -11,11 +11,7 @@ priv fn agree(family: str, parse: [u8] -> Option<PadState>) -> u64 needs { std.s
         let got = parse(pad_core.fixture.bytes(c.data))
         let .Some(row) = c.out else { assert got is .None; continue }
         let .Some(s) = got else { assert false; continue }
-        let want = pad_core.fixture.sample(row)
-        assert s.held == want.held
-        assert pad_core.fixture.close(s.lx, row[0]) && pad_core.fixture.close(s.ly, row[1])
-        assert pad_core.fixture.close(s.rx, row[2]) && pad_core.fixture.close(s.ry, row[3])
-        assert pad_core.fixture.close(s.lt, row[4]) && pad_core.fixture.close(s.rt, row[5])
+        assert pad_core.fixture.agrees(s, row)
     }
     n
 }

@@ -1,0 +1,145 @@
+namespace pad_core
+
+priv const PAGE_DESKTOP: u64 = 0x01
+priv const PAGE_SIMULATION: u64 = 0x02
+priv const USE_X: u64 = 0x30
+priv const USE_Y: u64 = 0x31
+priv const USE_Z: u64 = 0x32
+priv const USE_RX: u64 = 0x33
+priv const USE_RY: u64 = 0x34
+priv const USE_RZ: u64 = 0x35
+priv const USE_HAT: u64 = 0x39
+priv const USE_ACCELERATOR: u64 = 0xC4
+priv const USE_BRAKE: u64 = 0xC5
+
+/// The order of the buttons when nobody said otherwise. Button 1 is the first.
+pub const USUAL_BUTTONS: [Button; 11] = [.A, .B, .X, .Y, .Lb, .Rb, .Back, .Start, .Ls, .Rs, .Guide]
+
+/// Nothing when the report ends before the value does.
+priv fn bits_at(d: [u8], start: u64, size: u64) -> Option<u64> {
+    if size == 0 || start + size > d.len() * 8 { return .None }
+    let out: u64 = 0
+    for i in 0..size {
+        let at = start + i
+        if d[at / 8].to_u32() >> (at % 8).to_u32() & 1 != 0 { out |= 1u64 << i.to_u32() }
+    }
+    .Some(out)
+}
+
+/// One value of a report and what its field says about it.
+@derive(Copy)
+priv struct Reading { value: i64, field: HidField }
+
+/// The last value with this name in the report.
+priv fn HidLayout.find(l: HidLayout, d: [u8], page: u64, usage: u64) -> Option<Reading> {
+    let out: Option<Reading> = .None
+    for f in l.fields {
+        if f.page != page || f.usage != usage || f.report != l.report(d) { continue }
+        if bits_at(d, l.start(f), f.size) is .Some(v) {
+            out = .Some(Reading { value: if f.low < 0 { signed(v, f.size) } else { v.to_i64() }, field: f })
+        }
+    }
+    out
+}
+
+priv fn HidLayout.report(l: HidLayout, d: [u8]) -> u64 { if l.numbered { d[0].to_u64() } else { 0 } }
+
+priv fn HidLayout.start(l: HidLayout, f: HidField) -> u64 { f.offset + (if l.numbered { 8u64 } else { 0 }) }
+
+/// Some pads say that a 16-bit axis ends at 255 and still use all of it.
+priv fn Reading.high(r: Reading) -> i64 {
+    let f = r.field
+    if f.size > 8 && f.low >= 0 && f.high <= 255 && r.value > f.high { (1u64 << f.size.to_u32()).to_i64() - 1 } else { f.high }
+}
+
+priv fn Reading.axis(r: Reading) -> f32 {
+    let low = r.field.low.to_f64()
+    let high = r.high().to_f64()
+    let v = r.value.to_f64()
+    if high <= low { return 0.0 }
+    let out = if low < 0.0 { v / std.f64.max(-low, std.f64.abs(high)) } else { (v - (low + high) / 2.0) / ((high - low) / 2.0) }
+    std.f64.max(-1.0, std.f64.min(1.0, out)).to_f32()
+}
+
+priv fn Reading.trigger(r: Reading) -> f32 {
+    let f = r.field
+    if f.low >= 0 && r.value <= 0 { return 0.0 }
+    let low = f.low.to_f64()
+    let high = r.high().to_f64()
+    if high <= low { return 0.0 }
+    // The same byte twice is one byte of travel, even when it is below 256.
+    if f.size == 16 && f.low >= 0 && f.high <= 255 && r.value == (r.value & 255) * 257 { return trigger_u8((r.value & 255).to_u8()) }
+    std.f64.max(0.0, std.f64.min(1.0, (r.value.to_f64() - low) / (high - low))).to_f32()
+}
+
+priv fn Reading.hat(r: Reading) -> u32 {
+    let n = r.value - r.field.low
+    if n < 0 || n > 7 || r.value > r.field.high { 0 } else { hat_bits(n.to_u8()) }
+}
+
+/// Both triggers on one axis that rests in the middle.
+priv fn split(axis: f32) -> (f32, f32) { if axis >= 0.0 { (axis, 0.0) } else { (0.0, -axis) } }
+
+/// Reads a report as its descriptor says. `shared` is set once the trigger axis turns out to carry both triggers.
+/// A report that ends early keeps the sticks and buttons of `before`.
+pub fn parse_layout(d: [u8], l: HidLayout, before: PadState, mut shared: bool, names: [Button], at_ns: u64) -> Option<PadState> {
+    if d.len() == 0 { return .None }
+    let report = l.report(d)
+    let any = false
+    let whole = true
+    for f in l.fields {
+        if f.report != report { continue }
+        if bits_at(d, l.start(f), f.size) is .None { whole = false } else { any = true }
+    }
+    if !any { return .None }
+    let s = before
+    s.at_ns = at_ns
+    let z = l.find(d, PAGE_DESKTOP, USE_Z)
+    let rz = l.find(d, PAGE_DESKTOP, USE_RZ)
+    if whole {
+        if l.find(d, PAGE_DESKTOP, USE_X) is .Some(r) { s.lx = r.axis() }
+        if l.find(d, PAGE_DESKTOP, USE_Y) is .Some(r) { s.ly = -r.axis() }
+        match (l.find(d, PAGE_DESKTOP, USE_RX), l.find(d, PAGE_DESKTOP, USE_RY)) {
+            (.Some(x), .Some(y)) => { s.rx = x.axis(); s.ry = -y.axis() }
+            (.None, .None) => if z is .Some(x) && rz is .Some(y) {
+                s.rx = x.axis()
+                s.ry = -y.axis()
+                z = .None
+                rz = .None
+            }
+            _ => { }
+        }
+        if l.find(d, PAGE_DESKTOP, USE_HAT) is .Some(r) { s.held = s.held & ~DPAD_BITS | r.hat() }
+        let slot: u64 = 0
+        for f in l.buttons {
+            if f.report != report { continue }
+            if slot >= names.len() { break }
+            if l.find(d, PAGE_BUTTON, f.usage) is .Some(r) { s.set(names[slot], r.value != 0) }
+            slot += 1
+        }
+    }
+    let brake = l.find(d, PAGE_SIMULATION, USE_BRAKE)
+    let accelerator = l.find(d, PAGE_SIMULATION, USE_ACCELERATOR)
+    if brake is .Some(_) || accelerator is .Some(_) {
+        if brake is .Some(r) { s.lt = r.trigger() }
+        if accelerator is .Some(r) { s.rt = r.trigger() }
+        return .Some(s)
+    }
+    if z is .Some(r) {
+        if std.f32.abs(r.axis()) <= NEAR_MIDDLE { shared = true }
+        let alone = if rz is .Some(other) { std.f32.abs(other.axis()) <= NEAR_MIDDLE || other.trigger() <= 0.05 } else { true }
+        if shared && alone {
+            let (lt, rt) = split(r.axis())
+            s.lt = lt
+            s.rt = rt
+            return .Some(s)
+        }
+        s.lt = r.trigger()
+    }
+    if rz is .Some(r) { s.rt = r.trigger() }
+    .Some(s)
+}
+
+/// A trigger at rest is at one end, so an axis this close to the middle carries two.
+priv const NEAR_MIDDLE: f32 = 0.2
+priv const DPAD_BITS: u32 = 0x7800

@@ -23,6 +23,11 @@ pub fn bytes(d: [u64]) -> Vec<u8> {
 
 pub fn close(a: f32, b: f64) -> bool { std.f64.abs(a.to_f64() - b) < 0.00001 }
 
+/// Whether a reading is the one in an exported row.
+pub fn agrees(s: pad_core.PadState, row: [f64]) -> bool {
+    s.held == sample(row).held && close(s.lx, row[0]) && close(s.ly, row[1]) && close(s.rx, row[2]) && close(s.ry, row[3]) && close(s.lt, row[4]) && close(s.rt, row[5])
+}
+
 pub fn read(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/$name.json"))?
 }
