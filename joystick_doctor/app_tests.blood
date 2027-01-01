@@ -114,7 +114,13 @@ test "only the open screen is marked as chosen" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(App {}, mut sh, ui.OutlineText {}, draw)
     let chosen: u32 = 0
-    for m in w.slab.v.decl.marks { if m.extra == ui.engine.MARK_RADIO && m.flags == ui.CHECKED { chosen += 1 } }
+    for m in w.slab.v.decl.marks {
+        for s in joystick_doctor.screens.SCREENS {
+            if w.slab.shown.id[m.node.to_u64()] != s.entry() || m.extra != ui.engine.MARK_RADIO { continue }
+            assert (m.flags == ui.CHECKED) == (s == joystick_doctor.screens.Screen.Diagnosis)
+            if m.flags == ui.CHECKED { chosen += 1 }
+        }
+    }
     assert chosen == 1
 }
 
@@ -168,4 +174,12 @@ test "the arrows go round the sidebar" {
     assert a.at == .Curves
     press(mut w, mut a, mut sh, .Down)
     assert a.at == .Diagnosis
+}
+
+test "a small drift shows uncalibrated and disappears calibrated" {
+    let now = joystick_doctor.session.Snapshot { connected: true, state: pad_core.PadState { lx: 0.05 } }
+    assert shown(joystick_doctor.screens.Diagnosis { now }).contains("+0.05, +0.00")
+    let after = shown(joystick_doctor.screens.Diagnosis { now, calibrated: true })
+    assert !after.contains("+0.05")
+    assert after.contains("+0.00, +0.00")
 }

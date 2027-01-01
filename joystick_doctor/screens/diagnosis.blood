@@ -5,7 +5,7 @@ priv const HEADER_HEIGHT: f32 = 76.0
 priv const SIDE_WIDTH: f32 = 330.0
 priv const GAP: f32 = 24.0
 
-@derive(Copy, Eq) pub enum DiagnosisMsg { Start, Cancel }
+@derive(Copy, Eq) pub enum DiagnosisMsg { Start, Cancel, Show { calibrated: bool } }
 
 @derive(Copy, Eq, Show) pub enum Status { Empty, Lost, Live, Reading }
 
@@ -14,6 +14,8 @@ pub struct Diagnosis {
     pub phase: Option<pad_core.Phase> = .None
     pub remaining_ns: u64 = 0
     pub result: Option<pad_core.Diagnosis> = .None
+    /// Show what the game would receive instead of what the pad says.
+    pub calibrated: bool = false
 }
 
 pub fn Diagnosis.status(d: Diagnosis) -> Status {
@@ -59,21 +61,30 @@ priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, 
 
 pub fn diagnosis<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, area: ui.Size, d: Diagnosis
-    send: DiagnosisMsg -> Msg
+    cal: pad_core.Calibration, send: DiagnosisMsg -> Msg
 ) {
     let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    let shown = if d.calibrated { pad_core.apply(d.now.state, cal) } else { d.now.state }
     let room_w = area.w - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
     let room_h = area.h - 2.0 * PAGE_PAD - HEADER_HEIGHT
     v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
         header(mut v, p, l, d, send)
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
             v.col("pad", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                joystick_doctor.widgets.pad(mut v, p, "live", d.now.state, room_w, room_h)
+                joystick_doctor.widgets.pad(mut v, p, "live", shown, room_w, room_h)
             }
             v.scroll("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, h: .Fill, gap: 14.0 }) { mut v =>
                 if d.result is .Some(r) { result_card(mut v, p, l, r) }
-                joystick_doctor.widgets.sticks(mut v, p, l, "sticks", d.now.state)
-                joystick_doctor.widgets.triggers(mut v, p, l, "triggers", d.now.state)
+                v.row("view", ui.Box { gap: 8.0 }) { mut v =>
+                    joystick_doctor.widgets.choice(
+                        mut v, p, "raw", joystick_doctor.text.tr(l, .Raw), !d.calibrated, send(.Show { calibrated: false })
+                    )
+                    joystick_doctor.widgets.choice(
+                        mut v, p, "calibrated", joystick_doctor.text.tr(l, .Calibrated), d.calibrated, send(.Show { calibrated: true })
+                    )
+                }
+                joystick_doctor.widgets.sticks(mut v, p, l, "sticks", shown)
+                joystick_doctor.widgets.triggers(mut v, p, l, "triggers", shown)
             }
         }
     }

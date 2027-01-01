@@ -10,17 +10,17 @@ pub enum Key {
     RunDiagnosis, RunAgain, Cancel, Score
     RestAgain, NoChange, Deadzone, Recenter, ShortRange, ShortTrigger
     LeftStick, RightStick, Triggers, MeasuringRate, ReadRate, Changes
-    Curves, CurvesDetail, InnerZone, OuterZone, Gamma, TriggerStart, TriggerEnd, InvertX, InvertY, ResetPart, Input, Output, Yes, No
+    Curves, CurvesDetail, InnerZone, OuterZone, Gamma, TriggerStart, TriggerEnd, InvertX, InvertY, ResetPart, Input, Output, Yes, No, Raw, Calibrated
 }
 
-pub const KEYS: [Key; 44] = [
+pub const KEYS: [Key; 46] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
     .RunDiagnosis, .RunAgain, .Cancel, .Score
     .RestAgain, .NoChange, .Deadzone, .Recenter, .ShortRange, .ShortTrigger
     .LeftStick, .RightStick, .Triggers, .MeasuringRate, .ReadRate, .Changes
-    .Curves, .CurvesDetail, .InnerZone, .OuterZone, .Gamma, .TriggerStart, .TriggerEnd, .InvertX, .InvertY, .ResetPart, .Input, .Output, .Yes, .No
+    .Curves, .CurvesDetail, .InnerZone, .OuterZone, .Gamma, .TriggerStart, .TriggerEnd, .InvertX, .InvertY, .ResetPart, .Input, .Output, .Yes, .No, .Raw, .Calibrated
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -69,6 +69,8 @@ priv fn both(k: Key) -> (str, str) {
         .Output => ("Output", "Salida")
         .Yes => ("Yes", "Sí")
         .No => ("No", "No")
+        .Raw => ("Uncalibrated", "Sin calibrar")
+        .Calibrated => ("Calibrated", "Calibrado")
     }
 }
 

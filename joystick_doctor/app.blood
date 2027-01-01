@@ -26,7 +26,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
         v.row("top", ui.Box { h: .Fill }) { mut v =>
             joystick_doctor.screens.sidebar(mut v, p, a.lang, a.diagnosis.now, a.at) { to => Msg.Go { to } }
             match a.at {
-                .Diagnosis => joystick_doctor.screens.diagnosis(mut v, p, a.lang, area, a.diagnosis) { msg => Msg.Diagnosis { msg } }
+                .Diagnosis => joystick_doctor.screens.diagnosis(mut v, p, a.lang, area, a.diagnosis, a.curves.cal) { msg => Msg.Diagnosis { msg } }
                 .Curves => joystick_doctor.screens.curves(mut v, p, a.lang, area, a.curves, a.diagnosis.now) { msg => Msg.Curves { msg } }
             }
         }
@@ -91,6 +91,7 @@ pub fn run(
                     a.diagnosis.result = .None
                     run.with { mut r => r.start(std.perf.now_ns()) }
                 }
+                .Show { calibrated } => a.diagnosis.calibrated = calibrated
                 .Cancel => run.with { mut r => r.cancel() }
             }
         } },
