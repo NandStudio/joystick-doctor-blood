@@ -8,6 +8,7 @@ priv const MIN_HEIGHT: f32 = 640.0
 @derive(Copy, Eq) pub enum Win { Main }
 @derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg }, Calibration { msg: joystick_doctor.screens.CalibrationMsg }
     Remap { msg: joystick_doctor.screens.RemapMsg }
+    Profiles { msg: joystick_doctor.screens.ProfilesMsg }
     System { msg: joystick_doctor.screens.SystemMsg }
 }
 
@@ -21,6 +22,7 @@ pub struct App {
     pub calibration: joystick_doctor.screens.CalibrationView = joystick_doctor.screens.CalibrationView {}
     pub remap: joystick_doctor.screens.Remap = joystick_doctor.screens.Remap {}
     pub system: joystick_doctor.screens.System = joystick_doctor.screens.System {}
+    pub profiles: joystick_doctor.screens.Profiles = joystick_doctor.screens.Profiles {}
     /// Where profiles are kept. Empty when there is nowhere to keep them.
     pub folder: str = ""
     /// Where the Python app keeps its own. Never written to.
@@ -47,6 +49,9 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                     mut v, p, a.lang, area, a.calibration, a.curves.cal, a.diagnosis.now
                 ) { msg => Msg.Calibration { msg } }
                 .Remap => joystick_doctor.screens.remap(mut v, p, a.lang, a.remap, a.diagnosis.now) { msg => Msg.Remap { msg } }
+                .Profiles => joystick_doctor.screens.profiles(
+                    mut v, p, a.lang, a.profiles, a.profile, a.remap.rules.len(), a.diagnosis.now
+                ) { msg => Msg.Profiles { msg } }
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
             }
         }
@@ -57,6 +62,8 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
 /// Opens a screen and leaves the keyboard on its sidebar entry.
 pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<Msg>) {
     a.at = to
+    a.profiles.asking = false
+    a.notice = .None
     cmds.focus(to.entry())
 }
 
@@ -146,6 +153,25 @@ priv fn calibrate(
     }
 }
 
+pub fn App.manage(mut a: App, m: joystick_doctor.screens.ProfilesMsg) needs { std.sys.Fs } {
+    a.profiles.asking = m == joystick_doctor.screens.ProfilesMsg.Ask
+    match m {
+        .Export => a.notice = try {
+            joystick_doctor.files.save_report(a.folder, a.profile)?
+            .Some(.ReportSaved)
+        } catch { std.sys.IoError { .. } => .Some(.ReportFailed) }
+        .Restore => {
+            a.curves.cal = pad_core.Calibration {}
+            a.profile.measured_at = ""
+            a.profile.summary = ""
+            a.calibration.finished = false
+            a.notice = .Some(.FactoryDone)
+            a.changed()
+        }
+        _ => { }
+    }
+}
+
 pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
@@ -167,6 +193,7 @@ pub fn App.update(
             output.with { mut o => o.set_rules(a.remap.rules) }
             a.changed()
         }
+        .Profiles { msg } => a.manage(msg)
         .System { msg } => match msg {
             .Turn { on } => {
                 output.with { mut o => { o.wanted = on; if on { o.status = .Off } } }

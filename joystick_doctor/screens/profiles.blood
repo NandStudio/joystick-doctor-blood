@@ -1,0 +1,62 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq) pub enum ProfilesMsg { Export, Ask, Restore, Keep }
+
+@derive(Copy) pub struct Profiles { pub asking: bool = false }
+
+/// 2027-01-31T18:05:09 without the seconds.
+priv fn when(at: str) -> str {
+    if at.len() != 19 { return at.clone() }
+    for i in 0..at.len() { if at.byte(i) > 127 { return at.clone() } }
+    at[0..16].clone().replace("T", " ")
+}
+
+pub fn profiles<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, s: Profiles
+    profile: pad_core.Profile, rules: u64, now: joystick_doctor.session.Snapshot, send: ProfilesMsg -> Msg
+) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    let owned = !profile.key.backend.is_empty()
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.col("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: 6.0 }) { mut v =>
+            v.text("title", joystick_doctor.text.tr(l, .Profile), v.style(p.title()))
+            let detail = if now.connected {
+                joystick_doctor.text.tr(l, .ProfileDetail)
+            } else if owned {
+                joystick_doctor.text.tr(l, .ProfileLast)
+            } else {
+                joystick_doctor.text.tr(l, .ProfileNone)
+            }
+            v.text("detail", detail, v.style(p.quiet()))
+        }
+        if !owned { return }
+        v.scroll("body", ui.Box { h: .Fill, gap: 14.0 }) { mut v =>
+            v.col("measured", ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Calibration), v.style(p.strong()))
+                let measured = !profile.measured_at.is_empty()
+                let date = if measured { joystick_doctor.text.tr_value(l, .MeasuredAt, when(profile.measured_at)) } else { joystick_doctor.text.tr(l, .NotMeasured) }
+                v.text("date", date, v.style(p.body()))
+                v.text("rules", joystick_doctor.text.tr_value(l, .RuleCount, "$rules"), v.style(p.body()))
+                if measured {
+                    v.row("report", ui.Box {}) { mut v =>
+                        joystick_doctor.widgets.on_card(mut v, p, "export", joystick_doctor.text.tr(l, .Export), send(.Export))
+                    }
+                }
+            }
+            v.col("factory", ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Factory), v.style(p.strong()))
+                v.text("what", joystick_doctor.text.tr(l, if s.asking { .FactoryAsk } else { .FactoryWhat }), v.style(p.body()))
+                v.describe_live_polite()
+                v.row("ways", ui.Box { gap: 8.0 }) { mut v =>
+                    if s.asking {
+                        v.key(.Escape, ui.Mods {}, send(.Keep))
+                        joystick_doctor.widgets.on_card(mut v, p, "keep", joystick_doctor.text.tr(l, .FactoryKeep), send(.Keep))
+                        joystick_doctor.widgets.on_card(mut v, p, "restore", joystick_doctor.text.tr(l, .FactoryDo), send(.Restore))
+                    } else {
+                        joystick_doctor.widgets.on_card(mut v, p, "ask", joystick_doctor.text.tr(l, .FactoryDo), send(.Ask))
+                    }
+                }
+            }
+        }
+    }
+}

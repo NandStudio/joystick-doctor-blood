@@ -24,10 +24,11 @@ pub enum Key {
     RuleSources, RuleDest, RuleSwitch, AlwaysOn, SaveRule,
     NoSource, NoDest, Up, Down, Left, Right,
     ProfileDamaged, ProfileUnread, ProfileUnsaved,
-    ProfileImported
+    ProfileImported,
+    Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone
 }
 
-pub const KEYS: [Key; 121] = [
+pub const KEYS: [Key; 137] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -48,7 +49,8 @@ pub const KEYS: [Key; 121] = [
     .RuleSources, .RuleDest, .RuleSwitch, .AlwaysOn, .SaveRule,
     .NoSource, .NoDest, .Up, .Down, .Left, .Right,
     .ProfileDamaged, .ProfileUnread, .ProfileUnsaved,
-    .ProfileImported
+    .ProfileImported,
+    .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -170,6 +172,22 @@ priv fn both(k: Key) -> (str, str) {
         .ProfileUnread => ("The profile of this controller could not be opened. Your changes will not be saved.", "No se pudo abrir el perfil de este mando. Tus cambios no se guardarán.")
         .ProfileUnsaved => ("The profile could not be saved.", "No se pudo guardar el perfil.")
         .ProfileImported => ("Your settings from the previous app were copied.", "Se copiaron tus ajustes de la app anterior.")
+        .Profile => ("Profile", "Perfil")
+        .ProfileDetail => ("Each controller has its own. Changes are saved automatically.", "Cada mando tiene el suyo. Los cambios se guardan automáticamente.")
+        .ProfileLast => ("Saved for the last controller you connected.", "Guardado para el último mando que conectaste.")
+        .ProfileNone => ("Connect a controller to see its profile.", "Conecta un mando para ver su perfil.")
+        .MeasuredAt => ("Measured on {value}.", "Medida el {value}.")
+        .NotMeasured => ("The five steps have not been done yet.", "Todavía no se han hecho los cinco pasos.")
+        .RuleCount => ("Button rules: {value}", "Reglas de botones: {value}")
+        .Export => ("Export a report", "Exportar un informe")
+        .ReportSaved => ("The report was saved in the profiles folder.", "El informe se guardó en la carpeta de perfiles.")
+        .ReportFailed => ("The report could not be saved.", "No se pudo guardar el informe.")
+        .Factory => ("Factory values", "Valores de fábrica")
+        .FactoryWhat => ("Forgets the calibration and the curves. Button rules stay.", "Olvida la calibración y las curvas. Las reglas de botones se quedan.")
+        .FactoryAsk => ("The calibration of this controller will be lost. Continue?", "Se perderá la calibración de este mando. ¿Continuar?")
+        .FactoryDo => ("Restore", "Restaurar")
+        .FactoryKeep => ("Keep my calibration", "Conservar mi calibración")
+        .FactoryDone => ("Factory values restored.", "Valores de fábrica restaurados.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

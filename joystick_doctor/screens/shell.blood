@@ -3,16 +3,22 @@ namespace joystick_doctor.screens
 pub const SIDEBAR_WIDTH: f32 = 218.0
 pub const STATUS_HEIGHT: f32 = 34.0
 
-@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Calibration, Curves, Remap, System }
+@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Calibration, Curves, Remap, Profiles, System }
 
-pub const SCREENS: [Screen; 5] = [.Diagnosis, .Calibration, .Curves, .Remap, .System]
+pub const SCREENS: [Screen; 6] = [.Diagnosis, .Calibration, .Curves, .Remap, .Profiles, .System]
 
 pub fn Screen.key(s: Screen) -> str {
-    match s { .Diagnosis => "diagnosis", .Calibration => "calibration", .Curves => "curves", .Remap => "remap", .System => "system" }
+    match s {
+        .Diagnosis => "diagnosis", .Calibration => "calibration", .Curves => "curves"
+        .Remap => "remap", .Profiles => "profiles", .System => "system"
+    }
 }
 
 pub fn Screen.name(s: Screen, l: joystick_doctor.text.Lang) -> str {
-    joystick_doctor.text.tr(l, match s { .Diagnosis => .Diagnosis, .Calibration => .Calibration, .Curves => .Curves, .Remap => .Remap, .System => .System })
+    joystick_doctor.text.tr(l, match s {
+        .Diagnosis => .Diagnosis, .Calibration => .Calibration, .Curves => .Curves
+        .Remap => .Remap, .Profiles => .Profile, .System => .System
+    })
 }
 
 /// The screen `by` places further down the sidebar, going round at the ends.

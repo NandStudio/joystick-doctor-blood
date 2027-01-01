@@ -137,7 +137,7 @@ test "a slider moves by one hundredth with the arrows and bends the plotted poin
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     let (x, before) = a.curves.live(a.diagnosis.now.state)
-    for _ in 0..10 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..11 { press(mut w, mut a, mut sh, .Tab) }
     assert focus_ring(mut w, a, mut sh) >= 1.5
     press(mut w, mut a, mut sh, .Right)
     assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
@@ -155,7 +155,7 @@ test "dragging a slider sets the value under the pointer" {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    for _ in 0..10 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..11 { press(mut w, mut a, mut sh, .Tab) }
     let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
     let r = w.slab.shown.presented[i]
     let y = r.y + r.h * 0.5
@@ -171,7 +171,7 @@ test "the arrows go round the sidebar" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Tab)
-    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Remap, .System, .Diagnosis] {
+    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Remap, .Profiles, .System, .Diagnosis] {
         press(mut w, mut a, mut sh, .Down)
         assert a.at == s
     }
@@ -380,5 +380,29 @@ test "the settings of the previous app arrive once and are then this app's own" 
         assert told.contains("from the previous app were copied")
         let .Found { profile } = move saved else { assert false; return }
         assert profile.cal.left.inner == 0.27
+    }
+}
+
+test "restoring asks first and only then forgets the calibration" {
+    provide { std.sys.MemFs } {
+        let profile = pad_core.Profile { key: plugged(5).key(), measured_at: "2027-01-31T18:05:09", summary: "LS +0.01" }
+        let a = App { at: .Profiles, folder: "data", owned: true, profile }
+        a.curves.cal.left.inner = 0.3
+        a.remap.rules = [pad_core.RemapRule { sources: 1, dest: .B }]
+        assert sees(a).contains("Measured on 2027-01-31 18:05.")
+        a.manage(.Ask)
+        assert sees(a).contains("will be lost")
+        a.manage(.Keep)
+        assert a.curves.cal.left.inner == 0.3
+        a.manage(.Export)
+        let report = std.sys.Fs.read_text_os(std.path.OsPath.from_str("data\\profiles\\xinput_0005_0001-calibration.txt"))?
+        assert report == "xinput_0005_0001\n2027-01-31T18:05:09\nLS +0.01\n"
+        a.manage(.Ask)
+        a.manage(.Restore)
+        assert a.curves.cal.left.inner == 0.10
+        assert a.remap.rules.len() == 1
+        let after = sees(a)
+        assert after.contains("The five steps have not been done yet.")
+        assert !after.contains("Export a report")
     }
 }

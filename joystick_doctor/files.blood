@@ -56,3 +56,10 @@ pub fn old_profile(old: str, key: pad_core.ProfileKey, slot: u32) -> Option<pad_
     }
     .None
 }
+
+/// A text file beside the profile, to send to someone or keep.
+pub fn save_report(folder: str, p: pad_core.Profile) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$folder\\profiles")?
+    let text = "${p.key.name()}\n${p.measured_at}\n${p.summary}\n"
+    std.sys.Fs.write_atomic("$folder\\profiles\\${p.key.name()}-calibration.txt", std.bytes.of_str(text))?
+}
