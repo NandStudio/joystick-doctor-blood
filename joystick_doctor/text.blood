@@ -18,10 +18,14 @@ pub enum Key {
     LeftShort, RightShort, TriggerShort, BothShort, Limits, Center
     System, SystemDetail, VirtualPad, TurnOn, TurnOff, VirtualOff,
     VirtualOn, VirtualLost, VirtualNeedsPad, VirtualFailed, BusSilent, BusNeeded,
-    TwoPads, Installed, NotInstalled, BusPurpose, HidePurpose, Download
+    TwoPads, Installed, NotInstalled, BusPurpose, HidePurpose, Download,
+    Remap, RemapDetail, AddRule, NoRules, RuleLine, RuleHold,
+    PressedNow, Edit, Remove, RemoveAll, RuleTitle, RuleDetail,
+    RuleSources, RuleDest, RuleSwitch, AlwaysOn, SaveRule,
+    NoSource, NoDest, Up, Down, Left, Right
 }
 
-pub const KEYS: [Key; 94] = [
+pub const KEYS: [Key; 117] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -36,7 +40,11 @@ pub const KEYS: [Key; 94] = [
     .LeftShort, .RightShort, .TriggerShort, .BothShort, .Limits, .Center
     .System, .SystemDetail, .VirtualPad, .TurnOn, .TurnOff, .VirtualOff,
     .VirtualOn, .VirtualLost, .VirtualNeedsPad, .VirtualFailed, .BusSilent, .BusNeeded,
-    .TwoPads, .Installed, .NotInstalled, .BusPurpose, .HidePurpose, .Download
+    .TwoPads, .Installed, .NotInstalled, .BusPurpose, .HidePurpose, .Download,
+    .Remap, .RemapDetail, .AddRule, .NoRules, .RuleLine, .RuleHold,
+    .PressedNow, .Edit, .Remove, .RemoveAll, .RuleTitle, .RuleDetail,
+    .RuleSources, .RuleDest, .RuleSwitch, .AlwaysOn, .SaveRule,
+    .NoSource, .NoDest, .Up, .Down, .Left, .Right
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -135,6 +143,29 @@ priv fn both(k: Key) -> (str, str) {
         .BusPurpose => ("Creates the virtual controller that games see.", "Crea el mando virtual que ven los juegos.")
         .HidePurpose => ("Can hide your controller so games only see the virtual one. This app does not use it yet.", "Puede ocultar tu mando para que los juegos solo vean el virtual. Esta app todavía no lo usa.")
         .Download => ("Open the {value} download page", "Abrir la página de descarga de {value}")
+        .Remap => ("Buttons", "Botones")
+        .RemapDetail => ("Make a button, or several together, send another one.", "Haz que un botón, o varios a la vez, envíen otro.")
+        .AddRule => ("Add a rule", "Añadir una regla")
+        .NoRules => ("There are no rules. Every button sends itself.", "No hay reglas. Cada botón se envía a sí mismo.")
+        .RuleLine => ("{value} sends {name}", "{value} envía {name}")
+        .RuleHold => ("Switched on and off with {value}", "Se activa y desactiva con {value}")
+        .PressedNow => ("Pressed now", "Pulsado ahora")
+        .Edit => ("Edit", "Editar")
+        .Remove => ("Remove", "Quitar")
+        .RemoveAll => ("Remove every rule", "Quitar todas las reglas")
+        .RuleTitle => ("Rule", "Regla")
+        .RuleDetail => ("Choose what you press and what the game receives.", "Elige qué pulsas y qué recibe el juego.")
+        .RuleSources => ("When I press (all together)", "Cuando pulso (todos a la vez)")
+        .RuleDest => ("Send", "Enviar")
+        .RuleSwitch => ("Switch the rule on and off with", "Activar y desactivar la regla con")
+        .AlwaysOn => ("Always on", "Siempre activa")
+        .SaveRule => ("Save the rule", "Guardar la regla")
+        .NoSource => ("Choose at least one button to press.", "Elige al menos un botón que pulsar.")
+        .NoDest => ("Choose the button the game receives.", "Elige el botón que recibe el juego.")
+        .Up => ("D-pad up", "Arriba")
+        .Down => ("D-pad down", "Abajo")
+        .Left => ("D-pad left", "Izquierda")
+        .Right => ("D-pad right", "Derecha")
     }
 }
 
@@ -169,7 +200,7 @@ pub fn reading(l: Lang, r: pad_core.GuideReading) -> str {
         .Rest { x, y, drift } => tr_value(l, .RestReading, pad_core.fixed(drift, 3)).replace("{name}", "${pad_core.signed2(x)}, ${pad_core.signed2(y)}")
         .Circle { peak } => tr_value(l, .CircleReading, pad_core.plain2(peak))
         .Triggers { lt, rt } => "LT ${pad_core.plain2(lt)}, RT ${pad_core.plain2(rt)}"
-        .Buttons { missing } => if missing == 0 { tr(l, .AllAnswered) } else { tr_value(l, .Missing, pad_core.button_names(missing)) }
+        .Buttons { missing } => if missing == 0 { tr(l, .AllAnswered) } else { tr_value(l, .Missing, buttons(l, missing, ", ")) }
     }
 }
 
@@ -178,4 +209,22 @@ pub fn problem(l: Lang, p: pad_core.GuideProblem) -> str {
         .Moving => tr(l, .StillMoving), .LeftShort => tr(l, .LeftShort), .RightShort => tr(l, .RightShort)
         .LtShort => tr_value(l, .TriggerShort, "LT"), .RtShort => tr_value(l, .TriggerShort, "RT"), .BothShort => tr(l, .BothShort)
     }
+}
+
+pub fn button(l: Lang, b: pad_core.Button) -> str {
+    match b {
+        .DpadUp => tr(l, .Up), .DpadDown => tr(l, .Down), .DpadLeft => tr(l, .Left), .DpadRight => tr(l, .Right)
+        _ => b.name()
+    }
+}
+
+/// The buttons set in `bits`, with `between` separating them.
+pub fn buttons(l: Lang, bits: u32, between: str) -> str {
+    let out = ""
+    for b in pad_core.BUTTONS {
+        if bits & b.bit() == 0 { continue }
+        if !out.is_empty() { out.push(between) }
+        out.push(button(l, b))
+    }
+    out
 }

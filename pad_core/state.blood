@@ -106,14 +106,3 @@ pub fn Button.name(b: Button) -> str {
         .DpadLeft => "D-pad left", .DpadRight => "D-pad right", .Lt => "LT", .Rt => "RT"
     }
 }
-
-/// The buttons set in `bits`, separated by commas.
-pub fn button_names(bits: u32) -> str {
-    let out = ""
-    for b in BUTTONS {
-        if bits & b.bit() == 0 { continue }
-        if !out.is_empty() { out.push(", ") }
-        out.push(b.name())
-    }
-    out
-}

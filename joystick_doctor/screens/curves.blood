@@ -114,7 +114,7 @@ priv fn knobs<Msg>(
             joystick_doctor.widgets.switch(mut v, p, l, "flip_x", joystick_doctor.text.tr(l, .InvertX), cal.invert_x, send(.FlipX))
             joystick_doctor.widgets.switch(mut v, p, l, "flip_y", joystick_doctor.text.tr(l, .InvertY), cal.invert_y, send(.FlipY))
         }
-        joystick_doctor.widgets.quiet(mut v, p, "reset", joystick_doctor.text.tr(l, .ResetPart), send(.Reset))
+        joystick_doctor.widgets.on_card(mut v, p, "reset", joystick_doctor.text.tr(l, .ResetPart), send(.Reset))
     }
 }
 

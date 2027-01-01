@@ -17,7 +17,8 @@ pub const MAX_RULES: u64 = 32
 
 pub fn RemapState.new() -> RemapState { RemapState {} }
 
-priv fn held_bits(s: PadState) -> u32 {
+/// Everything pressed as bits, the triggers included.
+pub fn held_bits(s: PadState) -> u32 {
     let out: u32 = 0
     for b in BUTTONS { if s.pressed(b) { out |= b.bit() } }
     out

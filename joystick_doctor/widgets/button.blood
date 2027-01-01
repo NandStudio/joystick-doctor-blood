@@ -35,3 +35,19 @@ pub fn switch<Msg>(
     v.describe_label(label)
     v.describe_switch(on)
 }
+
+/// A quiet button that lies on a card.
+pub fn on_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, label: str, move msg: Msg) {
+    let style = p.choice(false).with_focus_for(v.scope_id().child(key))
+    style.bg = .Some(p.paper)
+    v.button_styled(key, label, v.style(style), move msg)
+}
+
+/// One of several options of which any number can be marked.
+pub fn mark<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, label: str, marked: bool, move msg: Msg
+) {
+    let style = p.choice(marked).with_focus_for(v.scope_id().child(key))
+    v.button_styled(key, label, v.style(style), move msg)
+    v.describe_switch(marked)
+}

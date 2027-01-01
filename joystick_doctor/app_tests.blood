@@ -137,7 +137,7 @@ test "a slider moves by one hundredth with the arrows and bends the plotted poin
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     let (x, before) = a.curves.live(a.diagnosis.now.state)
-    for _ in 0..9 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..10 { press(mut w, mut a, mut sh, .Tab) }
     assert focus_ring(mut w, a, mut sh) >= 1.5
     press(mut w, mut a, mut sh, .Right)
     assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
@@ -155,7 +155,7 @@ test "dragging a slider sets the value under the pointer" {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    for _ in 0..9 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..10 { press(mut w, mut a, mut sh, .Tab) }
     let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
     let r = w.slab.shown.presented[i]
     let y = r.y + r.h * 0.5
@@ -171,7 +171,7 @@ test "the arrows go round the sidebar" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Tab)
-    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .System, .Diagnosis] {
+    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Remap, .System, .Diagnosis] {
         press(mut w, mut a, mut sh, .Down)
         assert a.at == s
     }
@@ -282,4 +282,48 @@ test "the button asks for the virtual controller and gives it back" {
         assert on.contains("Turn it off")
         assert stopped
     }
+}
+
+test "a rule is saved only with something to press and something to send" {
+    let a = App { at: .Remap, diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    assert sees(a).contains("There are no rules.")
+    assert !a.remap.update(.New)
+    assert !a.remap.update(.Save)
+    assert sees(a).contains("Choose at least one button to press.")
+    let _ = a.remap.update(.Source { button: .A })
+    assert !a.remap.update(.Save)
+    assert sees(a).contains("Choose the button the game receives.")
+    let _ = a.remap.update(.Source { button: .B })
+    let _ = a.remap.update(.Dest { button: .DpadUp })
+    let _ = a.remap.update(.Hold { button: .Some(.Back) })
+    assert a.remap.update(.Save)
+    let list = sees(a)
+    assert list.contains("A + B sends D-pad up")
+    assert list.contains("Switched on and off with Back")
+    a.diagnosis.now.state.held = pad_core.Button.A.bit() | pad_core.Button.B.bit()
+    assert sees(a).contains("Pressed now")
+}
+
+test "a rule is edited in place, removed, and a cancelled one leaves no trace" {
+    let r = joystick_doctor.screens.Remap {}
+    for b in [pad_core.Button.A, .B] {
+        let _ = r.update(.New)
+        let _ = r.update(.Source { button: b })
+        let _ = r.update(.Dest { button: .Y })
+        assert r.update(.Save)
+    }
+    let _ = r.update(.Edit { index: 0 })
+    let _ = r.update(.Dest { button: .X })
+    assert r.update(.Save)
+    assert r.rules.len() == 2
+    assert r.rules[0].dest == pad_core.Button.X
+    let _ = r.update(.Edit { index: 1 })
+    let _ = r.update(.Dest { button: .X })
+    assert !r.update(.Cancel)
+    assert r.rules[1].dest == pad_core.Button.Y
+    assert r.update(.Remove { index: 0 })
+    assert r.rules.len() == 1
+    assert !r.update(.Remove { index: 7 })
+    assert r.update(.Clear)
+    assert r.rules.len() == 0
 }

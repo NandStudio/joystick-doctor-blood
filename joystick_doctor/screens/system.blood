@@ -37,7 +37,7 @@ priv fn driver_card<Msg>(
         if !installed {
             v.row("get", ui.Box {}) { mut v =>
                 let label = joystick_doctor.text.tr_value(l, .Download, driver.name())
-                joystick_doctor.widgets.quiet(mut v, p, "page", label, send(.Download { driver }))
+                joystick_doctor.widgets.on_card(mut v, p, "page", label, send(.Download { driver }))
             }
         }
     }

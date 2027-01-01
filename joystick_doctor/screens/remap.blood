@@ -1,0 +1,173 @@
+namespace joystick_doctor.screens
+
+/// A rule while it is being written.
+@derive(Copy)
+pub struct Draft {
+    /// The rule it replaces. Nothing for a new one.
+    pub index: Option<u64> = .None
+    pub sources: u32 = 0
+    pub dest: Option<pad_core.Button> = .None
+    pub hold: Option<pad_core.Button> = .None
+}
+
+@derive(Copy, Eq, Show) pub enum DraftProblem { NoSource, NoDest }
+
+pub struct Remap {
+    pub rules: Vec<pad_core.RemapRule> = []
+    pub draft: Option<Draft> = .None
+    pub problem: Option<DraftProblem> = .None
+}
+
+@derive(Copy, Eq)
+pub enum RemapMsg {
+    New
+    Edit { index: u64 }
+    Remove { index: u64 }
+    Clear
+    Source { button: pad_core.Button }
+    Dest { button: pad_core.Button }
+    Hold { button: Option<pad_core.Button> }
+    Save
+    Cancel
+}
+
+/// Returns true when the rules changed.
+pub fn Remap.update(mut r: Remap, m: RemapMsg) -> bool {
+    match m {
+        .New => { r.draft = .Some(Draft {}); r.problem = .None; false }
+        .Edit { index } => {
+            if index >= r.rules.len() { return false }
+            let rule = r.rules[index]
+            r.draft = .Some(Draft { index: .Some(index), sources: rule.sources, dest: .Some(rule.dest), hold: rule.toggle_hold })
+            r.problem = .None
+            false
+        }
+        .Remove { index } => {
+            try { let _ = r.rules.remove(index)?; true } catch { std.NotFound { .. } => false }
+        }
+        .Clear => { r.rules.clear(); true }
+        .Cancel => { r.draft = .None; r.problem = .None; false }
+        .Save => r.save()
+        _ => {
+            let .Some(d) = r.draft else { return false }
+            match m {
+                .Source { button } => d.sources = d.sources ^ button.bit()
+                .Dest { button } => d.dest = .Some(button)
+                .Hold { button } => d.hold = button
+                _ => { }
+            }
+            r.draft = .Some(d)
+            r.problem = .None
+            false
+        }
+    }
+}
+
+priv fn Remap.save(mut r: Remap) -> bool {
+    let .Some(d) = r.draft else { return false }
+    if d.sources == 0 { r.problem = .Some(.NoSource); return false }
+    let .Some(dest) = d.dest else { r.problem = .Some(.NoDest); return false }
+    let rule = pad_core.RemapRule { sources: d.sources, dest, toggle_hold: d.hold }
+    if d.index is .Some(i) { r.rules[i] = rule } else if r.rules.len() < pad_core.MAX_RULES { r.rules.push(rule) }
+    r.draft = .None
+    r.problem = .None
+    true
+}
+
+priv fn rule_line<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, rule: pad_core.RemapRule, index: u64
+    now: pad_core.PadState, send: RemapMsg -> Msg
+) {
+    let pressed = pad_core.held_bits(now) & rule.sources == rule.sources
+    let style = p.card()
+    if pressed { style.bg = .Some(p.hover) }
+    v.row("rule$index", ui.Box { style: v.style(style), gap: 12.0, align: .Center }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+            let pair = joystick_doctor.text.tr_value(l, .RuleLine, joystick_doctor.text.buttons(l, rule.sources, " + "))
+            v.text("pair", pair.replace("{name}", joystick_doctor.text.button(l, rule.dest)), v.style(p.strong()))
+            let note = if rule.toggle_hold is .Some(h) { joystick_doctor.text.tr_value(l, .RuleHold, joystick_doctor.text.button(l, h)) } else { "" }
+            if pressed { note = joystick_doctor.text.tr(l, .PressedNow) }
+            if !note.is_empty() { v.text("note", note, v.style(p.quiet())) }
+        }
+        joystick_doctor.widgets.on_card(mut v, p, "edit", joystick_doctor.text.tr(l, .Edit), send(.Edit { index }))
+        joystick_doctor.widgets.on_card(mut v, p, "remove", joystick_doctor.text.tr(l, .Remove), send(.Remove { index }))
+    }
+}
+
+priv const FACE: [pad_core.Button; 10] = [.A, .B, .X, .Y, .Lb, .Rb, .Lt, .Rt, .Ls, .Rs]
+priv const REST: [pad_core.Button; 7] = [.DpadUp, .DpadDown, .DpadLeft, .DpadRight, .Back, .Start, .Guide]
+
+@derive(Copy, Eq) priv enum Field { Sources, Dest, Hold }
+
+priv fn chip<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, field: Field, b: pad_core.Button
+    d: Draft, send: RemapMsg -> Msg
+) {
+    let label = joystick_doctor.text.button(l, b)
+    match field {
+        .Sources => joystick_doctor.widgets.mark(mut v, p, b.name(), label, d.sources & b.bit() != 0, send(.Source { button: b }))
+        .Dest => joystick_doctor.widgets.choice(mut v, p, b.name(), label, d.dest == .Some(b), send(.Dest { button: b }))
+        .Hold => joystick_doctor.widgets.choice(mut v, p, b.name(), label, d.hold == .Some(b), send(.Hold { button: .Some(b) }))
+    }
+}
+
+priv fn field<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, key: str, title: str, f: Field
+    d: Draft, send: RemapMsg -> Msg
+) {
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        v.text("title", title, v.style(p.strong()))
+        v.row("face", ui.Box { gap: 6.0 }) { mut v => for b in FACE { chip(mut v, p, l, f, b, d, send) } }
+        v.row("rest", ui.Box { gap: 6.0 }) { mut v => for b in REST { chip(mut v, p, l, f, b, d, send) } }
+        if f == .Hold {
+            v.row("always", ui.Box {}) { mut v =>
+                joystick_doctor.widgets.choice(mut v, p, "none", joystick_doctor.text.tr(l, .AlwaysOn), d.hold is .None, send(.Hold { button: .None }))
+            }
+        }
+    }
+}
+
+pub fn remap<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, r: Remap
+    now: joystick_doctor.session.Snapshot, send: RemapMsg -> Msg
+) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    let editing = r.draft is .Some(_)
+    if editing { v.key(.Escape, ui.Mods {}, send(.Cancel)) }
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.row("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: GAP, justify: .SpaceBetween }) { mut v =>
+            v.col("words", ui.Box { w: .Hug, gap: 6.0 }) { mut v =>
+                v.text("title", joystick_doctor.text.tr(l, if editing { .RuleTitle } else { .Remap }), v.style(p.title()))
+                let detail = match r.problem {
+                    .Some(.NoSource) => joystick_doctor.text.tr(l, .NoSource)
+                    .Some(.NoDest) => joystick_doctor.text.tr(l, .NoDest)
+                    .None => joystick_doctor.text.tr(l, if editing { .RuleDetail } else { .RemapDetail })
+                }
+                v.text("detail", detail, v.style(if r.problem is .Some(_) { p.strong() } else { p.quiet() }))
+                v.describe_live_polite()
+            }
+            if editing {
+                v.row("ways", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                    joystick_doctor.widgets.quiet(mut v, p, "cancel", joystick_doctor.text.tr(l, .Cancel), send(.Cancel))
+                    joystick_doctor.widgets.primary(mut v, p, "main", joystick_doctor.text.tr(l, .SaveRule), send(.Save))
+                }
+            } else if r.rules.len() < pad_core.MAX_RULES {
+                joystick_doctor.widgets.primary(mut v, p, "main", joystick_doctor.text.tr(l, .AddRule), send(.New))
+            }
+        }
+        v.scroll("body", ui.Box { h: .Fill, gap: if editing { 26.0 } else { 10.0 } }) { mut v =>
+            if r.draft is .Some(d) {
+                field(mut v, p, l, "sources", joystick_doctor.text.tr(l, .RuleSources), .Sources, d, send)
+                field(mut v, p, l, "dest", joystick_doctor.text.tr(l, .RuleDest), .Dest, d, send)
+                field(mut v, p, l, "hold", joystick_doctor.text.tr(l, .RuleSwitch), .Hold, d, send)
+            } else if r.rules.len() == 0 {
+                v.text("empty", joystick_doctor.text.tr(l, .NoRules), v.style(p.body()))
+            } else {
+                for i in 0..r.rules.len() { rule_line(mut v, p, l, r.rules[i], i, now.state, send) }
+                v.row("all", ui.Box {}) { mut v =>
+                    joystick_doctor.widgets.quiet(mut v, p, "clear", joystick_doctor.text.tr(l, .RemoveAll), send(.Clear))
+                }
+            }
+        }
+    }
+}

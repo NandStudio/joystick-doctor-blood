@@ -7,6 +7,7 @@ priv const MIN_HEIGHT: f32 = 640.0
 
 @derive(Copy, Eq) pub enum Win { Main }
 @derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg }, Curves { msg: joystick_doctor.screens.CurvesMsg }, Calibration { msg: joystick_doctor.screens.CalibrationMsg }
+    Remap { msg: joystick_doctor.screens.RemapMsg }
     System { msg: joystick_doctor.screens.SystemMsg }
 }
 
@@ -18,6 +19,7 @@ pub struct App {
     pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {}
     pub curves: joystick_doctor.screens.Curves = joystick_doctor.screens.Curves {}
     pub calibration: joystick_doctor.screens.CalibrationView = joystick_doctor.screens.CalibrationView {}
+    pub remap: joystick_doctor.screens.Remap = joystick_doctor.screens.Remap {}
     pub system: joystick_doctor.screens.System = joystick_doctor.screens.System {}
 }
 
@@ -35,6 +37,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 .Calibration => joystick_doctor.screens.calibration(
                     mut v, p, a.lang, area, a.calibration, a.curves.cal, a.diagnosis.now
                 ) { msg => Msg.Calibration { msg } }
+                .Remap => joystick_doctor.screens.remap(mut v, p, a.lang, a.remap, a.diagnosis.now) { msg => Msg.Remap { msg } }
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
             }
         }
@@ -106,6 +109,7 @@ pub fn App.update(
         }
         .Curves { msg } => a.curves.update(msg)
         .Calibration { msg } => calibrate(mut a, msg, measuring)
+        .Remap { msg } => if a.remap.update(msg) { output.with { mut o => o.set_rules(a.remap.rules) } }
         .System { msg } => match msg {
             .Turn { on } => {
                 output.with { mut o => { o.wanted = on; if on { o.status = .Off } } }
