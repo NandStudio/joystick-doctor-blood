@@ -67,3 +67,51 @@ test "the whole screen follows the language" {
     assert text.contains("Cambios recibidos: 12")
     assert !text.contains("Triggers")
 }
+
+priv fn mark_start(mut a: App, move m: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    if m == (Msg.Diagnosis { msg: .Start }) { a.diagnosis.phase = .Some(.Rest) }
+    cmds
+}
+
+/// The width of the outline drawn just outside `at`, if there is one.
+priv fn ring_around(fb: ui.engine.FrameBuffers, at: ui.Rect) -> f32 {
+    for q in fb.quads {
+        let r = std.simd.f32x4.to_array(q.rect)
+        let outside = at.x - r[0]
+        if outside > 1.0 && outside < 6.0 && std.f32.abs(r[2] - at.w - 2.0 * outside) < 0.1 {
+            return std.simd.f16x4.to_array(q.border)[0].to_f32()
+        }
+    }
+    0.0
+}
+
+priv fn focus_ring(mut w: ui.Scene<Msg>, a: App, mut sh: ui.Window) -> f32 {
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    let .Some(i) = w.slab.shown.find(w.eph.focus) else { return 0.0 }
+    ring_around(sh.core.fb, w.slab.shown.presented[i])
+}
+
+test "Tab reaches every screen and the main button, and Enter presses it" {
+    let a = App { diagnosis: joystick_doctor.screens.Diagnosis { now: open_pad() } }
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
+    for s in joystick_doctor.screens.SCREENS {
+        w.input_with(mut a, .Key { key: .Tab }, draw, mark_start)
+        assert w.eph.focus == s.entry()
+        assert focus_ring(mut w, a, mut sh) >= 1.5
+    }
+    w.input_with(mut a, .Key { key: .Tab }, draw, mark_start)
+    assert focus_ring(mut w, a, mut sh) >= 1.5
+    w.input_with(mut a, .Key { key: .Enter }, draw, mark_start)
+    assert a.diagnosis.phase == Option.Some(pad_core.Phase.Rest)
+}
+
+test "only the open screen is marked as chosen" {
+    let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
+    let sh = ui.Window.headless(.Light)
+    let _ = w.step_with(App {}, mut sh, ui.OutlineText {}, draw)
+    let chosen: u32 = 0
+    for m in w.slab.v.decl.marks { if m.extra == ui.engine.MARK_RADIO && m.flags == ui.CHECKED { chosen += 1 } }
+    assert chosen == 1
+}

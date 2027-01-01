@@ -4,23 +4,29 @@ namespace joystick_doctor.text
 
 @derive(Copy, Eq, Show)
 pub enum Key {
+    Diagnosis, Pad, NoneYet, WaitingPad
     NoPad, ConnectPad, Lost, PlugBack, PadName, TwelveSeconds
     KeepStill, FullCircles, FullTriggers, SecondsLeft
     RunDiagnosis, RunAgain, Cancel, Score
     RestAgain, NoChange, Deadzone, Recenter, ShortRange, ShortTrigger
-    LeftStick, RightStick, Triggers, Connection, MeasuringRate, ReadRate, Changes
+    LeftStick, RightStick, Triggers, MeasuringRate, ReadRate, Changes
 }
 
-pub const KEYS: [Key; 27] = [
+pub const KEYS: [Key; 30] = [
+    .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
     .RunDiagnosis, .RunAgain, .Cancel, .Score
     .RestAgain, .NoChange, .Deadzone, .Recenter, .ShortRange, .ShortTrigger
-    .LeftStick, .RightStick, .Triggers, .Connection, .MeasuringRate, .ReadRate, .Changes
+    .LeftStick, .RightStick, .Triggers, .MeasuringRate, .ReadRate, .Changes
 ]
 
 priv fn both(k: Key) -> (str, str) {
     match k {
+        .Diagnosis => ("Diagnosis", "Diagnóstico")
+        .Pad => ("Controller", "Mando")
+        .NoneYet => ("None", "Ninguno")
+        .WaitingPad => ("Waiting for a controller", "Esperando un mando")
         .NoPad => ("No controller open", "Ningún mando abierto")
         .ConnectPad => ("Connect one by USB or Bluetooth.", "Conecta uno por USB o Bluetooth.")
         .Lost => ("The controller was disconnected", "El mando se desconectó")
@@ -44,7 +50,6 @@ priv fn both(k: Key) -> (str, str) {
         .LeftStick => ("Left stick", "Stick izquierdo")
         .RightStick => ("Right stick", "Stick derecho")
         .Triggers => ("Triggers", "Gatillos")
-        .Connection => ("Connection", "Conexión")
         .MeasuringRate => ("Measuring the read rate", "Midiendo la frecuencia de lectura")
         .ReadRate => ("Read {value} times a second", "Se lee {value} veces por segundo")
         .Changes => ("Changes received: {value}", "Cambios recibidos: {value}")

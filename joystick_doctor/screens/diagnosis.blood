@@ -36,13 +36,12 @@ priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: jo
             v.text("title", title, v.style(p.title()))
             v.text("detail", detail, v.style(p.quiet()))
         }
-        let primary = v.style(p.primary())
         match d.status() {
             .Live => {
                 let label = if d.result is .Some(_) { joystick_doctor.text.tr(l, .RunAgain) } else { joystick_doctor.text.tr(l, .RunDiagnosis) }
-                v.button_styled("start", label, primary, send(.Start))
+                joystick_doctor.widgets.primary(mut v, p, "start", label, send(.Start))
             }
-            .Reading => v.button_styled("cancel", joystick_doctor.text.tr(l, .Cancel), primary, send(.Cancel))
+            .Reading => joystick_doctor.widgets.primary(mut v, p, "cancel", joystick_doctor.text.tr(l, .Cancel), send(.Cancel))
             _ => ()
         }
     }
@@ -58,19 +57,13 @@ priv fn result_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, 
     }
 }
 
-priv fn link_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.session.Snapshot) {
-    v.col("link", ui.Box { style: v.style(p.card()), gap: 8.0 }) { mut v =>
-        v.text("label", joystick_doctor.text.tr(l, .Connection), v.style(p.small()))
-        let rate = if now.rate_hz == 0 { joystick_doctor.text.tr(l, .MeasuringRate) } else { joystick_doctor.text.tr_value(l, .ReadRate, "${now.rate_hz}") }
-        v.text("rate", rate, v.style(p.body()))
-        v.text("packets", joystick_doctor.text.tr_value(l, .Changes, "${now.packets}"), v.style(p.body()))
-    }
-}
-
-pub fn diagnosis<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, d: Diagnosis, send: DiagnosisMsg -> Msg) {
+pub fn diagnosis<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, area: ui.Size, d: Diagnosis
+    send: DiagnosisMsg -> Msg
+) {
     let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
-    let room_w = v.width() - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
-    let room_h = v.height() - 2.0 * PAGE_PAD - HEADER_HEIGHT
+    let room_w = area.w - 2.0 * PAGE_PAD - SIDE_WIDTH - GAP
+    let room_h = area.h - 2.0 * PAGE_PAD - HEADER_HEIGHT
     v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
         header(mut v, p, l, d, send)
         v.row("body", ui.Box { h: .Fill, gap: GAP }) { mut v =>
@@ -81,7 +74,6 @@ pub fn diagnosis<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: 
                 if d.result is .Some(r) { result_card(mut v, p, l, r) }
                 joystick_doctor.widgets.sticks(mut v, p, l, "sticks", d.now.state)
                 joystick_doctor.widgets.triggers(mut v, p, l, "triggers", d.now.state)
-                if d.now.connected { link_card(mut v, p, l, d.now) }
             }
         }
     }

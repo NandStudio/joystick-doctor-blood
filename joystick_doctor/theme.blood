@@ -69,6 +69,22 @@ pub fn Palette.card(p: Palette) -> ui.Style {
     ui.Style { bg: .Some(p.surface), border: .Some(p.line), border_w: p.edge, radius: 28.0, pad: ui.Insets.all(16.0) }
 }
 
+pub fn Palette.item(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 14.0, face: BODY_FACE } } }
+pub fn Palette.strong(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 14.0, face: STRONG_FACE } } }
+
+/// The sidebar and the status bar.
+pub fn Palette.bar(p: Palette, pad: ui.Insets) -> ui.Style {
+    ui.Style { bg: .Some(p.surface), border: .Some(p.line), border_w: p.edge, pad }
+}
+
+/// One line of the sidebar.
+pub fn Palette.entry(p: Palette, chosen: bool) -> ui.Style {
+    ui.Style {
+        bg: .Some(if chosen { p.hover } else { p.surface }), hover_bg: .Some(p.hover), pressed_bg: .Some(p.hover)
+        radius: 16.0, pad: ui.Insets.xy(10.0, 0.0)
+    }
+}
+
 /// The one filled button of a screen.
 pub fn Palette.primary(p: Palette) -> ui.Style {
     ui.Style {

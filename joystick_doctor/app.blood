@@ -6,17 +6,30 @@ priv const MIN_WIDTH: f32 = 960.0
 priv const MIN_HEIGHT: f32 = 640.0
 
 @derive(Copy, Eq) pub enum Win { Main }
-@derive(Copy, Eq) pub enum Msg { Tick, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg } }
+@derive(Copy, Eq) pub enum Msg { Tick, Go { to: joystick_doctor.screens.Screen }, Diagnosis { msg: joystick_doctor.screens.DiagnosisMsg } }
 
 /// What the window draws. The reader thread never touches it.
 pub struct App {
     pub lang: joystick_doctor.text.Lang = .En
     pub mode: joystick_doctor.theme.Mode = .Light
+    pub at: joystick_doctor.screens.Screen = .Diagnosis
     pub diagnosis: joystick_doctor.screens.Diagnosis = joystick_doctor.screens.Diagnosis {}
 }
 
 pub fn draw(a: App, mut v: ui.View<Msg>) {
-    joystick_doctor.screens.diagnosis(mut v, joystick_doctor.theme.Palette.of(a.mode), a.lang, a.diagnosis) { msg => Msg.Diagnosis { msg } }
+    let p = joystick_doctor.theme.Palette.of(a.mode)
+    let area = ui.Size {
+        w: v.width() - joystick_doctor.screens.SIDEBAR_WIDTH, h: v.height() - joystick_doctor.screens.STATUS_HEIGHT
+    }
+    v.col("window", ui.Box { h: .Fill }) { mut v =>
+        v.row("top", ui.Box { h: .Fill }) { mut v =>
+            joystick_doctor.screens.sidebar(mut v, p, a.lang, a.diagnosis.now, a.at) { to => Msg.Go { to } }
+            match a.at {
+                .Diagnosis => joystick_doctor.screens.diagnosis(mut v, p, a.lang, area, a.diagnosis) { msg => Msg.Diagnosis { msg } }
+            }
+        }
+        joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now)
+    }
 }
 
 priv fn tick(
@@ -61,8 +74,9 @@ pub fn run(
             sh.every("live", std.time.millis(16), .Tick)
         } },
         { _w, a, mut v => draw(a, mut v) },
-        { mut a, move msg, mut _cmds => match msg {
+        { mut a, move msg, mut cmds => match msg {
             .Tick => tick(mut a, latest, run)
+            .Go { to } => { a.at = to; cmds.focus(to.entry()) }
             .Diagnosis { msg } => match msg {
                 .Start => {
                     a.diagnosis.result = .None

@@ -1,0 +1,7 @@
+namespace joystick_doctor.widgets
+
+/// The filled button of a screen, with its keyboard outline.
+pub fn primary<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str, label: str, move msg: Msg) {
+    let style = p.primary().with_focus_for(v.scope_id().child(key))
+    v.button_styled(key, label, v.style(style), move msg)
+}

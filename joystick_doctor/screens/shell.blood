@@ -1,0 +1,73 @@
+namespace joystick_doctor.screens
+
+pub const SIDEBAR_WIDTH: f32 = 218.0
+pub const STATUS_HEIGHT: f32 = 34.0
+
+@derive(Copy, Eq, Show) pub enum Screen { Diagnosis }
+
+pub const SCREENS: [Screen; 1] = [.Diagnosis]
+
+pub fn Screen.key(s: Screen) -> str { match s { .Diagnosis => "diagnosis" } }
+
+pub fn Screen.name(s: Screen, l: joystick_doctor.text.Lang) -> str {
+    joystick_doctor.text.tr(l, match s { .Diagnosis => .Diagnosis })
+}
+
+/// The screen `by` places further down the sidebar, going round at the ends.
+pub fn Screen.step(s: Screen, by: i64) -> Screen {
+    let n = SCREENS.len().to_i64()
+    for i in 0..SCREENS.len() {
+        if SCREENS[i] == s { return SCREENS[((i.to_i64() + by + n) % n).to_u64()] }
+    }
+    s
+}
+
+/// Where the sidebar entry of a screen is, to move the keyboard there.
+pub fn Screen.entry(s: Screen) -> ui.Id { ui.key("window").child("top").child("sidebar").child(s.key()) }
+
+priv fn entry<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, s: Screen, chosen: bool
+    go: Screen -> Msg
+) {
+    let style = p.entry(chosen).with_focus_for(v.scope_id().child(s.key()))
+    v.row(s.key(), ui.Box { style: v.style(style), h: .Fixed { pt: 40.0 }, align: .Center }) { mut v =>
+        v.text("name", s.name(l), v.style(if chosen { p.strong() } else { p.item() }))
+    }
+    v.on_click(go(s))
+    v.on_key(.Down, ui.Mods {}, go(s.step(1)))
+    v.on_key(.Up, ui.Mods {}, go(s.step(-1)))
+    v.describe_label(s.name(l))
+    v.describe_radio(chosen)
+}
+
+pub fn sidebar<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang
+    now: joystick_doctor.session.Snapshot, at: Screen, go: Screen -> Msg
+) {
+    let side = v.style(p.bar(ui.Insets.xy(12.0, 16.0)))
+    v.col("sidebar", ui.Box { style: side, w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
+        v.col("pad", ui.Box { style: v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0) }), gap: 4.0 }) { mut v =>
+            v.text("label", joystick_doctor.text.tr(l, .Pad), v.style(p.small()))
+            let name = if now.connected { joystick_doctor.text.tr_value(l, .PadName, "${now.slot + 1}") } else { joystick_doctor.text.tr(l, .NoneYet) }
+            v.text("name", name, v.style(p.strong()))
+        }
+        v.spacer("gap", .Fill, .Fixed { pt: 12.0 })
+        for s in SCREENS { entry(mut v, p, l, s, s == at, go) }
+    }
+}
+
+pub fn status_bar<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.session.Snapshot
+) {
+    let bar = v.style(p.bar(ui.Insets.xy(22.0, 0.0)))
+    v.row("status", ui.Box { style: bar, h: .Fixed { pt: STATUS_HEIGHT }, gap: 24.0, align: .Center }) { mut v =>
+        if !now.connected {
+            v.text("idle", joystick_doctor.text.tr(l, .WaitingPad), v.style(p.small()))
+        } else if now.rate_hz == 0 {
+            v.text("rate", joystick_doctor.text.tr(l, .MeasuringRate), v.style(p.small()))
+        } else {
+            v.text("rate", joystick_doctor.text.tr_value(l, .ReadRate, "${now.rate_hz}"), v.style(p.small()))
+            v.text("packets", joystick_doctor.text.tr_value(l, .Changes, "${now.packets}"), v.style(p.small()))
+        }
+    }
+}
