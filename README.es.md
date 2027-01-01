@@ -8,7 +8,7 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 ## Qué hace
 
-- Muestra en vivo los sticks, los gatillos y los botones, leídos 250 veces por segundo.
+- Muestra en vivo los sticks, los gatillos y los botones, leídos 250 veces por segundo, o 1000 con el mando virtual encendido.
 - Diagnostica un mando en 12 segundos: deriva, hasta dónde llegan los sticks y el recorrido de los gatillos.
 - Mide sus límites reales en cinco pasos guiados.
 - Ajusta la zona muerta y la curva de respuesta de cada stick y gatillo.
@@ -31,26 +31,30 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 ## Comparada con la app de Python
 
-Cada celda es la mediana de 5 vueltas, 10 en el arranque, con la menor y la mayor entre paréntesis. La CPU es un porcentaje de un núcleo.
+Cada celda es la mediana de 3 vueltas, 6 en el arranque, con la menor y la mayor entre paréntesis. La CPU es un porcentaje de un núcleo. La primera columna se midió aparte el mismo día: 5 vueltas, 10 en el arranque y 4 con la ventana minimizada, que se muestran de menor a mayor.
 
-| | Python 0.2.3 | Blood 0.1.0 |
-|---|---|---|
-| De abrir a ver la ventana | 1,95 s (1,88 a 2,17) | 0,58 s (0,56 a 0,87) |
-| RAM, esperando un mando | 90,8 MB (90,6 a 91,2) | 99,7 MB (99,6 a 99,7) |
-| RAM, mostrando un mando | 79,9 MB (79,4 a 80,7) | 100,6 MB (100,5 a 100,7) |
-| RAM, con el mando virtual | 87,7 MB (87,0 a 89,0) | 101,2 MB (100,9 a 101,4) |
-| Memoria reservada, con el mando virtual | 279,7 MB (279,4 a 280,8) | 240,5 MB (239,5 a 241,5) |
-| CPU, esperando un mando | 1,6 % (1,2 a 2,2) | 3,4 % (2,2 a 4,4) |
-| CPU, mostrando un mando | 108,2 % (106,0 a 110,8) | 5,0 % (4,1 a 5,3) |
-| CPU, con el mando virtual | 111,2 % (111,0 a 113,6) | 4,4 % (3,4 a 6,5) |
-| Retraso añadido a un botón, mediana | 2,9 ms (2,6 a 3,1) | 2,0 ms (1,9 a 2,1) |
-| Retraso añadido a un botón, percentil 95 | 5,0 ms (4,9 a 5,1) | 3,9 ms (3,7 a 3,9) |
-| Actualizaciones por segundo | 210 (209 a 210) | 250 (250 a 250) |
-| Disco, sin el instalador | 653,4 MB, 3977 archivos | 2,4 MB, 1 archivo |
+| | Python 0.2.3 | Python con los arreglos | Blood |
+|---|---|---|---|
+| De abrir a ver la ventana | 1,95 s | 1,95 s (1,89 a 2,21) | 0,59 s (0,56 a 0,88) |
+| RAM, esperando un mando | 90,8 MB | 90,0 MB (90,0 a 91,3) | 67,6 MB (67,6 a 67,8) |
+| RAM, mostrando un mando | 79,9 MB | 79,6 MB (79,2 a 79,7) | 68,6 MB (68,6 a 68,8) |
+| RAM, con el mando virtual | 87,7 MB | 87,5 MB (86,4 a 87,7) | 68,9 MB (68,8 a 69,3) |
+| Memoria reservada, con el mando virtual | 279,7 MB | 279,8 MB (279,7 a 281,0) | 190,9 MB (189,9 a 191,3) |
+| CPU, esperando un mando | 1,6 % | 1,9 % (1,6 a 2,5) | 0,3 % (0,3 a 0,6) |
+| CPU, mostrando un mando | 108,2 % | 9,7 % (8,7 a 10,9) | 5,0 % (5,0 a 6,2) |
+| CPU, con el mando virtual | 111,2 % | 14,3 % (10,6 a 18,7) | 8,1 % (5,9 a 8,7) |
+| Retraso añadido a un botón, mediana | 2,9 ms | 3,0 ms (3,0 a 3,1) | 0,5 ms (0,5 a 0,6) |
+| Retraso añadido a un botón, percentil 95 | 5,0 ms | 5,5 ms (5,4 a 5,6) | 1,1 ms (1,1 a 1,1) |
+| Lo mismo con la ventana minimizada, mediana | 2,8 a 6,7 ms | 3,2 ms (3,1 a 3,3) | 0,6 ms (0,5 a 0,6) |
+| Actualizaciones por segundo | 210 | 240 (239 a 240) | 985 (967 a 989) |
+| Actualizaciones por segundo, con la ventana minimizada | 65 a 211 | 240 (239 a 240) | 976 (916 a 990) |
+| Disco, sin el instalador | 653,4 MB | 659,9 MB | 2,4 MB, 1 archivo |
 
-La app de Python usa menos RAM, y menos CPU mientras espera. Su alto uso de CPU con un mando viene de leer los de Xbox sin ninguna pausa.
+La versión 0.2.3 de la app de Python lee los mandos de Xbox sin ninguna pausa, y eso ocupa un núcleo entero. En 2 de sus 4 vueltas con la ventana minimizada también bajó a 65 actualizaciones por segundo. La segunda columna tiene las dos cosas corregidas, en una rama que aún no está publicada.
 
-Medido el 1 de enero de 2027 con `tools/measure.ps1`: Ryzen 7 5700X3D, GTX 1660 SUPER, Windows 11 compilación 26300. `tools/latency` crea un mando virtual, cambia un botón 200 veces por vuelta y espera a verlo en el que crea la app, así que no incluye el retraso de un mando USB ni el de la pantalla. El método en sí añade 0,04 ms. Las filas del mando virtual ejecutan la app de Python desde su código, sin ocultar el mando real. Con el mando virtual encendido 10 minutos, la memoria de ninguna de las dos creció. El arranque tras reiniciar y la memoria tras horas de uso no se han medido.
+Parte de la diferencia de retraso es una elección: con el mando virtual encendido, esta app copia el real 1000 veces por segundo, y la de Python, 250. Puesta a 1000, la app de Python corregida llegó a 645 actualizaciones por segundo, con 2,0 ms de retraso y entre un 23 y un 27 % de un núcleo (2 vueltas).
+
+Medido el 1 de enero de 2027 con `tools/measure.ps1`: Ryzen 7 5700X3D, GTX 1660 SUPER, Windows 11 compilación 26300. `tools/latency` crea un mando virtual, cambia un botón 120 veces por vuelta (200 en la primera columna) y espera a verlo en el que crea la app, así que no incluye el retraso de un mando USB ni el de la pantalla. El método en sí añade 0,04 ms. Las filas del mando virtual ejecutan la app de Python desde su código, sin ocultar el mando real. El arranque tras reiniciar y la memoria tras horas de uso no se han medido.
 
 ## Compilarla
 
