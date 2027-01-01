@@ -249,6 +249,11 @@ def main(source, out):
                 data = bytes([1]) + data[1:]
             answer = row(ds3.parse_clone_hid(data)) if size > 4 else None
             yield {"family": "clone", "data": list(data), "out": answer}
+        for i in range(200):
+            size = (8, 8, 7, 5)[i % 4]
+            data = bytes([1 + i % 2, *(rng.randrange(256) for _ in range(7))])[:size]
+            answer = row(ds3.parse_ps1_usb(data)) if size > 5 else None
+            yield {"family": "ps1", "data": list(data), "out": answer}
 
     def layout_cases():
         """Descriptors with the readings they give, one after another, since a short report keeps what came before."""

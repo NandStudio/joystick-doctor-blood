@@ -40,12 +40,12 @@ pub fn parse_clone(all: [u8], names: [Button], at_ns: u64) -> Option<PadState> {
     let d = if all.len() > 8 && all[0] == 0x01 { all[1..all.len()] } else { all[0..all.len()] }
     if d.len() < 5 { return .None }
     let s = PadState { lx: axis_u8(d[0]), ly: -axis_u8(d[1]), rx: axis_u8(d[2]), ry: -axis_u8(d[3]), held: hat_bits(d[4]), at_ns }
-    s.press(d, 5, names)
+    press(mut s, d, 5, names)
     .Some(s)
 }
 
 /// Sets the buttons that two bytes at `at` hold, as many as there are.
-priv fn PadState.press(mut s: PadState, d: [u8], at: u64, names: [Button]) {
+priv fn press(mut s: PadState, d: [u8], at: u64, names: [Button]) {
     let bits = (if d.len() > at { d[at].to_u32() } else { 0 }) | (if d.len() > at + 1 { d[at + 1].to_u32() << 8 } else { 0 })
     for i in 0..names.len() { s.set(names[i], bits >> i.to_u32() & 1 != 0) }
 }

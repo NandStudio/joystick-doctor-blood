@@ -54,10 +54,16 @@ pub struct Pads { pub devices: Vec<pad_io.source.Device> = [], pub open: str = "
 /// The name of one of them, with a number when it is not the first of its model.
 pub fn Pads.name(pads: Pads, l: joystick_doctor.text.Lang, i: u64) -> str {
     let d = pads.devices[i].clone()
-    let name = joystick_doctor.text.pad_name(l, d.family, d.slot)
+    let name = joystick_doctor.text.pad_name(l, d.family, d.slot, d.name)
     let before: u64 = 0
-    for k in 0..i { if d.family != .Xbox && pads.devices[k].family == d.family { before += 1 } }
+    for k in 0..i { if d.family != .Xbox && pads.devices[k].family == d.family && pads.devices[k].name == d.name { before += 1 } }
     if before == 0 { name } else { "$name (${before + 1})" }
+}
+
+/// What the one being read calls itself.
+pub fn Pads.own(pads: Pads) -> str {
+    for d in pads.devices { if d.id() == pads.open { return d.name.clone() } }
+    ""
 }
 
 pub fn sidebar<Msg>(
@@ -68,7 +74,7 @@ pub fn sidebar<Msg>(
     v.col("sidebar", ui.Box { style: side, w: .Fixed { pt: SIDEBAR_WIDTH }, h: .Fill, gap: 4.0 }) { mut v =>
         v.col("pad", ui.Box { style: v.style(ui.Style { pad: ui.Insets.xy(10.0, 4.0) }), gap: 4.0 }) { mut v =>
             v.text("label", joystick_doctor.text.tr(l, .Pad), v.style(p.small()))
-            let name = if now.connected { joystick_doctor.text.pad_name(l, now.family, now.slot) } else { joystick_doctor.text.tr(l, .NoneYet) }
+            let name = if now.connected { joystick_doctor.text.pad_name(l, now.family, now.slot, pads.own()) } else { joystick_doctor.text.tr(l, .NoneYet) }
             if pads.devices.len() < 2 { v.text("name", name, v.style(p.strong())) }
         }
         if pads.devices.len() > 1 {

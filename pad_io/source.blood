@@ -24,7 +24,7 @@ pub fn known(all: [pad_io.hid.HidInfo]) -> Vec<Device> {
     let out: Vec<Device> = []
     for d in all {
         if pad_core.family_of(d.vendor, d.product) is .Some(family) {
-            let name = if pad_core.clone_buttons(d.vendor, d.product) is .Some(_) { d.name.clone() } else { "" }
+            let name = if family == .DualShock3 && d.vendor != 0x054C { d.name.clone() } else { "" }
             out.push(Device { family, vendor: d.vendor, product: d.product, path: d.path.clone(), name })
         }
     }
@@ -80,6 +80,7 @@ pub struct Source {
     priv layout: Option<pad_core.HidLayout> = .None
     /// The trigger axis carries both triggers.
     priv shared: bool = false
+    priv ports: pad_core.Ps1Ports = pad_core.Ps1Ports.new()
 }
 
 /// More than Windows keeps for a device.
@@ -90,6 +91,7 @@ priv fn parse(mut s: Source, d: [u8], at_ns: u64) -> Option<pad_core.PadState> {
         .Xbox => .None
         .DualShock3 => {
             if s.vendor == 0x054C { return pad_core.parse_ds3(d, at_ns) }
+            if pad_core.is_ps1_adapter(s.vendor, s.product) { return s.ports.take(d, at_ns) }
             if s.layout is .Some(l) { return pad_core.parse_layout(d, l, s.last, mut s.shared, s.names, at_ns) }
             pad_core.parse_clone(d, s.names, at_ns)
         }

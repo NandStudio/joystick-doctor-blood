@@ -129,6 +129,7 @@ priv fn tick(
         if f.devices != a.pads.devices { a.pads.devices = f.devices.clone() }
         if f.open != a.pads.open { a.pads.open = f.open.clone() }
     }
+    a.diagnosis.own = a.pads.own()
     if a.diagnosis.now.connected && a.diagnosis.now.key() != a.profile.key { a.meet(a.diagnosis.now.key(), output) }
     if a.changed_ns != 0 && std.perf.now_ns() - a.changed_ns > SAVE_AFTER_NS { a.keep() }
     output.with { mut o =>

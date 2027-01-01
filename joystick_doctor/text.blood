@@ -228,8 +228,9 @@ pub fn tr(l: Lang, k: Key) -> str {
 /// `tr` with its `{value}` filled in.
 pub fn tr_value(l: Lang, k: Key, value: str) -> str { tr(l, k).replace("{value}", value) }
 
-/// The name of a controller. Only the Xbox ones have a player number.
-pub fn pad_name(l: Lang, f: pad_core.Family, slot: u32) -> str {
+/// The name of a controller: its `own` if it has one. Only the Xbox ones have a player number.
+pub fn pad_name(l: Lang, f: pad_core.Family, slot: u32, own: str) -> str {
+    if !own.is_empty() { return own.clone() }
     match f {
         .Xbox => tr_value(l, .PadName, "${slot + 1}")
         .DualShock3 => "DualShock 3", .DualShock4 => "DualShock 4", .DualSense => "DualSense", .SwitchPro => "Switch Pro Controller"

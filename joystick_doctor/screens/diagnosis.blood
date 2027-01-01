@@ -11,6 +11,8 @@ priv const GAP: f32 = 24.0
 
 pub struct Diagnosis {
     pub now: joystick_doctor.session.Snapshot = joystick_doctor.session.Snapshot {}
+    /// What the pad calls itself, for the models without a name here.
+    pub own: str = ""
     pub phase: Option<pad_core.Phase> = .None
     pub remaining_ns: u64 = 0
     pub result: Option<pad_core.Diagnosis> = .None
@@ -28,7 +30,7 @@ priv fn header<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: jo
         .Empty => (joystick_doctor.text.tr(l, .NoPad), joystick_doctor.text.tr(l, .ConnectPad))
         .Silent => (joystick_doctor.text.tr(l, .Silent), joystick_doctor.text.tr(l, .SilentWhy))
         .Lost => (joystick_doctor.text.tr(l, .Lost), joystick_doctor.text.tr(l, .PlugBack))
-        .Live => (joystick_doctor.text.pad_name(l, d.now.family, d.now.slot), joystick_doctor.text.tr(l, .TwelveSeconds))
+        .Live => (joystick_doctor.text.pad_name(l, d.now.family, d.now.slot, d.own), joystick_doctor.text.tr(l, .TwelveSeconds))
         .Reading => (
             if d.phase is .Some(phase) { joystick_doctor.text.instruction(l, d.now.family, phase) } else { "" },
             joystick_doctor.text.tr_value(l, .SecondsLeft, pad_core.fixed((d.remaining_ns / 100000000).to_f32() / 10.0, 1))

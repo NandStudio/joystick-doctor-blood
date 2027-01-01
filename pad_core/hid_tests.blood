@@ -65,3 +65,21 @@ test "the DualShock 3 is read as the Python engine does, with its own triggers" 
 test "pads sold for the PlayStation 3 are read as the Python engine does" {
     provide { std.sys.SystemFs } { assert agree("clone", { d => parse_clone(d, TRIANGLE_FIRST[0..12], 0) })? == 200 }
 }
+
+test "the PlayStation adapter is read as the Python engine does" {
+    provide { std.sys.SystemFs } { assert agree("ps1", { d => parse_ps1(d, 0) })? == 200 }
+}
+
+test "the idle port of an adapter does not replace the one in use" {
+    let p = Ps1Ports.new()
+    let idle = [1u8, 128, 128, 128, 128, 15, 0, 0]
+    let still = [2u8, 128, 128, 128, 128, 15, 0, 0]
+    let cross = [2u8, 128, 128, 128, 128, 15, 4, 0]
+    assert p.take(idle, 1) == .Some(PadState { at_ns: 1, ..parse_ps1(idle, 0) ?? PadState {} })
+    let _ = p.take(still, 2)
+    let .Some(pressed) = p.take(cross, 3) else { assert false; return }
+    assert pressed.held == Button.A.bit()
+    let .Some(after) = p.take(idle, 4) else { assert false; return }
+    assert after.held == Button.A.bit()
+    assert after.at_ns == 4
+}

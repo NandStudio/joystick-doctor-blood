@@ -1,0 +1,40 @@
+namespace pad_core
+
+priv const PS1_BUTTONS: [Button; 12] = [.Y, .B, .A, .X, .Lt, .Rt, .Lb, .Rb, .Back, .Start, .Ls, .Rs]
+
+/// The adapter that plugs two PlayStation controllers into one USB port.
+pub fn is_ps1_adapter(vendor: u32, product: u32) -> bool { vendor == 0x0810 && product == 0x0001 }
+
+/// Reads a report of that adapter, whichever port it is about.
+pub fn parse_ps1(all: [u8], at_ns: u64) -> Option<PadState> {
+    let d = if all.len() > 0 && (all[0] == 1 || all[0] == 2) { all[1..all.len()] } else { all[0..all.len()] }
+    if d.len() < 5 { return .None }
+    // The right stick comes with its vertical axis first.
+    let s = PadState { lx: axis_u8(d[0]), ly: -axis_u8(d[1]), ry: -axis_u8(d[2]), rx: axis_u8(d[3]), held: hat_bits(d[4]), at_ns }
+    press(mut s, d, 5, PS1_BUTTONS)
+    .Some(s)
+}
+
+/// What each port of the adapter said last, and which one is in use.
+@derive(Copy)
+pub struct Ps1Ports { priv first: Option<PadState> = .None, priv second: Option<PadState> = .None, priv active: u8 = 1 }
+
+pub fn Ps1Ports.new() -> Ps1Ports { Ps1Ports {} }
+
+priv fn same_pad(a: PadState, b: PadState) -> bool {
+    let c = b
+    c.at_ns = a.at_ns
+    a == c
+}
+
+/// Takes a report and returns the port in use. Only a port where something moved takes the place of the other.
+pub fn Ps1Ports.take(mut p: Ps1Ports, d: [u8], at_ns: u64) -> Option<PadState> {
+    let .Some(now) = parse_ps1(d, at_ns) else { return .None }
+    let port: u8 = if d[0] == 2 { 2 } else { 1 }
+    let before = if port == 1 { p.first } else { p.second }
+    if port == 1 { p.first = .Some(now) } else { p.second = .Some(now) }
+    if before is .Some(old) { if !same_pad(old, now) { p.active = port } }
+    let shown = (if p.active == 1 { p.first } else { p.second }) ?? now
+    shown.at_ns = at_ns
+    .Some(shown)
+}

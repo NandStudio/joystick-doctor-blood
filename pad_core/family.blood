@@ -4,9 +4,9 @@ namespace pad_core
 @derive(Copy, Eq, Show)
 pub enum Family { Xbox, DualShock3, DualShock4, DualSense, SwitchPro }
 
-priv const KNOWN: [(u32, u32, Family); 11] = [
+priv const KNOWN: [(u32, u32, Family); 12] = [
     (0x054C, 0x0268, .DualShock3), (0x054C, 0x042F, .DualShock3)
-    (0x2563, 0x0575, .DualShock3), (0x2563, 0x0523, .DualShock3), (0x20D6, 0xCA6D, .DualShock3)
+    (0x2563, 0x0575, .DualShock3), (0x2563, 0x0523, .DualShock3), (0x20D6, 0xCA6D, .DualShock3), (0x0810, 0x0001, .DualShock3)
     (0x054C, 0x05C4, .DualShock4), (0x054C, 0x09CC, .DualShock4), (0x054C, 0x0BA0, .DualShock4)
     (0x054C, 0x0CE6, .DualSense), (0x054C, 0x0DF2, .DualSense)
     (0x057E, 0x2009, .SwitchPro)

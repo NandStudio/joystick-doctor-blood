@@ -4,6 +4,7 @@ test "a controller is recognised by its vendor and product together" {
     assert family_of(0x054C, 0x09CC) == .Some(.DualShock4)
     assert family_of(0x054C, 0x0CE6) == .Some(.DualSense)
     assert family_of(0x057E, 0x2009) == .Some(.SwitchPro)
+    assert family_of(0x0810, 0x0001) == .Some(.DualShock3)
     assert family_of(0x057E, 0x09CC) == .None
     assert family_of(0x045E, 0x028E) == .None
 }
