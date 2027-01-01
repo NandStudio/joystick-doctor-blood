@@ -39,6 +39,7 @@ pub fn Measuring.cancel(mut m: Measuring) {
 pub enum OutputStatus {
     Off
     On { slot: u32 }
+    PadLost
     BusMissing
     Failed { code: u32 }
 }
@@ -137,7 +138,7 @@ priv fn drive(
     let end: OutputStatus = .Off
     while !control.stopping.load(.Acquire) {
         pacer.wait()
-        let .Some(state) = r.step(latest, measuring, control) else { break }
+        let .Some(state) = r.step(latest, measuring, control) else { end = .PadLost; break }
         let (wanted, cal) = output.with { mut o => (o.wanted, o.cal) }
         if !wanted { break }
         let code = try { pad.send(pad_core.apply(state, cal))?; 0u32 } catch { pad_io.vigem.VigemError.SendFailed { code } => code, _ => 0 }
@@ -145,6 +146,8 @@ priv fn drive(
         if refused > READ_HZ { end = .Failed { code }; break }
         if pad.slot() is .Some(slot) { output.with { mut o => o.status = .On { slot } } }
     }
+    // A game keeps the last report it saw, so leave nothing pressed.
+    pad.send(pad_core.PadState {}) ?? ()
     pad.close()
     finish(output, end)
 }

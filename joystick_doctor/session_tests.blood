@@ -95,3 +95,47 @@ test "the virtual pad receives the calibrated stick and is never read as the sou
         assert stopped
     }
 }
+
+priv fn a_held_somewhere() -> bool needs { pad_io.xinput.XInput } {
+    for i in 0..pad_io.xinput.SLOTS { if pad_io.xinput.read(i, 0) is .Some(s) { if s.pressed(.A) { return true } } }
+    false
+}
+
+@tag("driver") @timeout(ms: 12000)
+test "losing the pad releases every button and says why" {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.timer.Timer } {
+        let source = pad_io.vigem.open()?
+        let latest = std.sync.Mutex.new(Snapshot {})
+        let measuring = std.sync.Mutex.new(Measuring {})
+        let output = std.sync.Mutex.new(Output { wanted: true })
+        let control = Control.new()
+        let held = false
+        let lost = false
+        let free = false
+        let adopted = false
+        scope {
+            let worker = fork { read_loop(latest, measuring, output, control)? }
+            held = wait_until() {
+                source.send(pad_core.PadState { held: pad_core.Button.A.bit() }) ?? ()
+                if output_status(output) is .On { slot } {
+                    if pad_io.xinput.read(slot, 0) is .Some(s) { s.pressed(.A) } else { false }
+                } else { false }
+            }
+            source.close()
+            lost = wait_until() { output_status(output) == OutputStatus.PadLost }
+            free = !a_held_somewhere()
+            // Long enough for the reader to look for a new pad twice.
+            let end = std.perf.now_ns() + 1300000000
+            while std.perf.now_ns() < end { if look(latest).connected || a_held_somewhere() { adopted = true } }
+            control.stop()
+            let _ = worker.join()
+        }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        assert held
+        assert lost
+        assert free
+        assert !adopted
+    }
+}
