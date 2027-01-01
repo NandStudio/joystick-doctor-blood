@@ -49,6 +49,7 @@ priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder:
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
     let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
     let setup = std.sync.Mutex.new(joystick_doctor.setup.Setup {})
+    setup.with { mut s => s.ask(.Check) }
     let control = joystick_doctor.session.Control.new()
     let opened = false
     scope {

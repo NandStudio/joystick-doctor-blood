@@ -1,7 +1,7 @@
 namespace joystick_doctor.setup
 
 @derive(Copy, Eq)
-pub enum Job { None, Install { driver: pad_io.drivers.Driver }, Mode { index: u64 } }
+pub enum Job { None, Install { driver: pad_io.drivers.Driver }, Mode { index: u64 }, Check, Update }
 
 @derive(Copy, Eq, Show)
 pub enum Stage {
@@ -17,11 +17,11 @@ pub enum Stage {
 pub fn Stage.busy(s: Stage) -> bool { s is .Finding | .Downloading | .Checking | .Running }
 
 /// What the window asked to install and how it goes.
-pub struct Setup { pub job: Job = .None, pub stage: Stage = .Idle, asked: bool = false }
+pub struct Setup { pub job: Job = .None, pub stage: Stage = .Idle, asked: bool = false, pub update: Option<joystick_doctor.update.Update> = .None }
 
-/// Takes a job, unless another one is going.
+/// Takes a job, unless another one is going. Looking for updates gives way to any other.
 pub fn Setup.ask(mut s: Setup, job: Job) {
-    if s.stage.busy() { return }
+    if s.stage.busy() && s.job != Job.Check { return }
     s.job = job
     s.stage = .Finding
     s.asked = true
@@ -87,7 +87,7 @@ pub fn install(
     fetch_and_run(a, folder, get, tell, run)
 }
 
-priv fn fetch_and_run(
+pub fn fetch_and_run(
     a: Asset, folder: str, get: (str, u64) -> Result<Vec<u8>, pad_io.download.DownloadError>, tell: Stage -> (), run: str -> Stage
 ) -> Stage needs { std.sys.Fs } {
     tell(.Downloading)
@@ -103,26 +103,15 @@ priv fn fetch_and_run(
 /// What the code of a finished installer means.
 pub fn ending(code: u32) -> Stage { match code { 0 => .Done, 3010 | 1641 => .Restart, 1602 | 1223 => .Cancelled, _ => .Failed } }
 
-/// Starts this same program as administrator to change the mode of DsHidMini.
-priv fn change_mode(index: u64, control: joystick_doctor.session.Control, mut pacer: pad_io.timer.Pacer) -> Stage needs { pad_io.setup.Setup, pad_io.timer.Timer, std.sys.Process } {
-    let path = try { std.sys.Process.self_path()? } catch { std.sys.IoError { .. } => return .Failed }
+/// Starts a program as administrator if `trusted` says so, and waits for it. Nobody can change it in between.
+pub fn run_checked(
+    path: str, args: str, trusted: pad_io.setup.Held -> bool, tell: Stage -> (), wanted: || -> bool, pause: || -> ()
+) -> Stage needs { pad_io.setup.Setup } {
     let .Some(h) = pad_io.setup.hold(path) else { return .Failed }
     defer h.close()
-    match h.start("${joystick_doctor.dshidmini.ORDER} ${joystick_doctor.dshidmini.MODES[index]}") { .Cancelled => return .Cancelled, .Failed => return .Failed, .Yes => { } }
-    while !control.stopped() {
-        if h.ended() is .Some(code) { return if code == 0 { .Done } else { .Failed } }
-        pacer.wait()
-    }
-    .Running
-}
-
-/// Starts an installer only if the expected company signed it, and waits for it.
-pub fn run_signed(path: str, signer: str, tell: Stage -> (), wanted: || -> bool, pause: || -> ()) -> Stage needs { pad_io.setup.Setup } {
-    let .Some(h) = pad_io.setup.hold(path) else { return .Failed }
-    defer h.close()
-    if h.signer() != .Some(signer.clone()) { return .NotTrusted }
+    if !trusted(h) { return .NotTrusted }
     tell(.Running)
-    match h.start("") { .Cancelled => return .Cancelled, .Failed => return .Failed, .Yes => { } }
+    match h.start(args) { .Cancelled => return .Cancelled, .Failed => return .Failed, .Yes => { } }
     while wanted() {
         if h.ended() is .Some(code) { return ending(code) }
         pause()
@@ -130,7 +119,12 @@ pub fn run_signed(path: str, signer: str, tell: Stage -> (), wanted: || -> bool,
     .Running
 }
 
-priv fn tell(setup: std.sync.Mutex<Setup>, stage: Stage) { setup.with { mut s => s.stage = stage } }
+pub fn signed_by(h: pad_io.setup.Held, company: str) -> bool needs { pad_io.setup.Setup } { h.signer() == .Some(company.clone()) }
+
+pub fn hashes_to(h: pad_io.setup.Held, sha256: str) -> bool needs { pad_io.setup.Setup } { h.sha256() == .Some(sha256.clone()) }
+
+/// An answer only counts while nothing else was asked in the meantime.
+priv fn tell(setup: std.sync.Mutex<Setup>, stage: Stage) { setup.with { mut s => if !s.asked { s.stage = stage } } }
 
 priv fn fetch(url: str, most: u64, control: joystick_doctor.session.Control) -> Result<Vec<u8>, pad_io.download.DownloadError> needs { pad_io.download.Download } {
     try pad_io.download.get_while(url, most, || !control.stopped())
@@ -150,10 +144,25 @@ pub fn setup_loop(setup: std.sync.Mutex<Setup>, folder: str, control: joystick_d
         let job = setup.with { mut s => if s.asked { s.asked = false; s.job } else { Job.None } }
         let end: Stage = match job {
             .None => continue
-            .Mode { index } => if index < joystick_doctor.dshidmini.MODES.len() { change_mode(index, control, mut pacer) } else { .Failed }
+            .Mode { index } => if index >= joystick_doctor.dshidmini.MODES.len() { .Failed } else {
+                let args = "${joystick_doctor.dshidmini.ORDER} ${joystick_doctor.dshidmini.MODES[index]}"
+                let own = std.sys.Process.self_path() ?? ""
+                run_checked(own, args, { _ => true }, { s => tell(setup, s) }, || !control.stopped(), || pacer.wait())
+            }
             .Install { driver } => install(driver, folder, { url, most => fetch(url, most, control) }, { s => tell(setup, s) }, { path =>
-                run_signed(path, SIGNER, { s => tell(setup, s) }, || !control.stopped(), || pacer.wait())
+                run_checked(path, "", { h => signed_by(h, SIGNER) }, { s => tell(setup, s) }, || !control.stopped(), || pacer.wait())
             })
+            .Check => match joystick_doctor.update.check(joystick_doctor.VERSION, { url, most => fetch(url, most, control) }) {
+                .Ok(u) => { setup.with { mut s => s.update = u.clone() }; .Done }
+                .Err(stage) => stage
+            }
+            .Update => {
+                let .Some(u) = setup.with { mut s => s.update.clone() } else { continue }
+                let a = Asset { name: u.name.clone(), browser_download_url: u.url.clone() }
+                fetch_and_run(a, folder, { url, most => fetch(url, most, control) }, { s => tell(setup, s) }, { path =>
+                    run_checked(path, "", { h => hashes_to(h, u.sha256) }, { s => tell(setup, s) }, || !control.stopped(), || pacer.wait())
+                })
+            }
         }
         tell(setup, end)
     }

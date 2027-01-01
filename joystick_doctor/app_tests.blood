@@ -648,3 +648,32 @@ test "the mode of DsHidMini is offered when it is installed and saved on request
     a.system.stage = .Done
     assert sees(a).contains("plug it back in")
 }
+
+test "a new version is announced and installed from Settings" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
+        let setup = std.sync.Mutex.new(joystick_doctor.setup.Setup { job: .Check, stage: .NoRelease })
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { at: .Settings }
+        a.update(.Tick, latest, measuring, output, found, setup, mut cmds)
+        let quiet = sees(a)
+        setup.with { mut s => { s.stage = .Done; s.update = .Some(joystick_doctor.update.Update { version: "9.0.0" }) } }
+        a.update(.Tick, latest, measuring, output, found, setup, mut cmds)
+        let news = sees(a)
+        a.update(.Settings { msg: .Update }, latest, measuring, output, found, setup, mut cmds)
+        let asked = setup.with { mut s => s.job }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
+        let _ = std.sync.Mutex.into_inner(move setup)
+        // What failed on its own at the start is not told.
+        assert !quiet.contains("There is no published version")
+        assert news.contains("There is a new version. It is in Settings.")
+        assert news.contains("Version 9.0.0 is available.")
+        assert asked == .Update
+    }
+}

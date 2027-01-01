@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed, Ps3Purpose, Ps3Mode, Ps3ModeWhat, SaveMode, Ps3Replug, Ps3ModeDenied, Ps3ModeFailed, ModeSdf, ModeGpj, ModeSxs, ModeDs4, ModeXinput, ModeCgp, ModeCgs, Updates, ThisVersion, UpdateCheck, UpdateGet, UpdateFound, UpdateNone, UpdateNoNetwork, UpdateNotTrusted, UpdateNotice
 }
 
-pub const KEYS: [Key; 190] = [
+pub const KEYS: [Key; 199] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 190] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed, .Ps3Purpose, .Ps3Mode, .Ps3ModeWhat, .SaveMode, .Ps3Replug, .Ps3ModeDenied, .Ps3ModeFailed, .ModeSdf, .ModeGpj, .ModeSxs, .ModeDs4, .ModeXinput, .ModeCgp, .ModeCgs, .Updates, .ThisVersion, .UpdateCheck, .UpdateGet, .UpdateFound, .UpdateNone, .UpdateNoNetwork, .UpdateNotTrusted, .UpdateNotice
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -245,6 +245,15 @@ priv fn both(k: Key) -> (str, str) {
         .ModeXinput => ("like an Xbox controller", "como un mando de Xbox")
         .ModeCgp => ("DirectInput gamepad without pressure", "mando DirectInput sin presión")
         .ModeCgs => ("gamepad with motion sensors", "mando con sensores de movimiento")
+        .Updates => ("Updates", "Actualizaciones")
+        .ThisVersion => ("You have version {value}. The app looks for a new one on GitHub each time it opens.", "Tienes la versión {value}. La app busca una nueva en GitHub cada vez que se abre.")
+        .UpdateCheck => ("Check now", "Buscar ahora")
+        .UpdateGet => ("Download and install", "Descargar e instalar")
+        .UpdateFound => ("Version {value} is available.", "La versión {value} está disponible.")
+        .UpdateNone => ("You have the latest version.", "Tienes la última versión.")
+        .UpdateNoNetwork => ("GitHub did not answer. Check your connection and try again.", "GitHub no respondió. Revisa tu conexión y prueba de nuevo.")
+        .UpdateNotTrusted => ("The update was not opened because it does not match the one GitHub published.", "No se abrió la actualización porque no coincide con la que publicó GitHub.")
+        .UpdateNotice => ("There is a new version. It is in Settings.", "Hay una versión nueva. Está en Ajustes.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

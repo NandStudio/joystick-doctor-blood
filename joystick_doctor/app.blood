@@ -34,6 +34,9 @@ pub struct App {
     pub old_folder: str = ""
     /// Where Windows keeps the settings of every program for all users.
     pub data: str = "C:\\ProgramData"
+    pub updates: joystick_doctor.screens.Updates = joystick_doctor.screens.Updates {}
+    /// The newest version, when it is not this one.
+    pub newer: str = ""
     pub profile: pad_core.Profile = pad_core.Profile {}
     /// The profile belongs to a pad and may be saved.
     pub owned: bool = false
@@ -62,7 +65,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                     mut v, p, a.lang, a.profiles, a.profile, a.remap.rules.len(), a.diagnosis.now
                 ) { msg => Msg.Profiles { msg } }
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
-                .Settings => joystick_doctor.screens.settings(mut v, p, a.lang, a.prefs) { msg => Msg.Settings { msg } }
+                .Settings => joystick_doctor.screens.settings(mut v, p, a.lang, a.prefs, a.updates, a.newer) { msg => Msg.Settings { msg } }
             }
         }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now, a.notice)
@@ -152,7 +155,12 @@ priv fn tick(
         a.system.status = o.status
         a.system.hiding = o.hiding
     }
-    setup.with { mut s => { a.system.job = s.job; a.system.stage = s.stage } }
+    setup.with { mut s =>
+        a.system.job = s.job
+        a.system.stage = s.stage
+        if s.job is .Check | .Update { a.updates.job = s.job; a.updates.stage = s.stage }
+        if s.update is .Some(u) { if a.newer != u.version { a.newer = u.version.clone(); a.notice = .Some(.UpdateNotice) } }
+    }
     if a.at == .System {
         a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()
         a.system.hide = pad_io.drivers.Driver.HidHide.installed()
@@ -215,6 +223,7 @@ pub fn App.set(mut a: App, m: joystick_doctor.screens.SettingsMsg) needs { std.s
             if !pad_io.drivers.open_folder(a.folder) { a.notice = .Some(.FolderFailed) }
             return
         }
+        .CheckUpdate | .Update => return
     }
     a.lang = a.prefs.language.resolve(a.windows)
     a.mode = a.prefs.theme
@@ -269,7 +278,10 @@ pub fn App.update(
             a.changed()
         }
         .Profiles { msg } => a.manage(msg)
-        .Settings { msg } => a.set(msg)
+        .Settings { msg } => if msg is .CheckUpdate | .Update {
+            a.updates.asked = true
+            setup.with { mut s => s.ask(if msg is .Update { .Update } else { .Check }) }
+        } else { a.set(msg) }
         .System { msg } => match msg {
             .Turn { on } => {
                 output.with { mut o => { o.wanted = on; if on { o.status = .Off } } }

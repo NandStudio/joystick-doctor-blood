@@ -42,8 +42,10 @@ test "a file that the company did not sign is never started" {
         let path = dir.join("plain.exe")?
         std.sys.Fs.write_atomic(path, std.bytes.of_str("not a program"))?
         let told: u32 = 0
-        assert run_signed(path, SIGNER, { _ => told += 1 }, || true, || ()) == .NotTrusted
-        assert run_signed("$path.none", SIGNER, { _ => told += 1 }, || true, || ()) == .Failed
+        assert run_checked(path, "", { h => signed_by(h, SIGNER) }, { _ => told += 1 }, || true, || ()) == .NotTrusted
+        assert run_checked("$path.none", "", { h => signed_by(h, SIGNER) }, { _ => told += 1 }, || true, || ()) == .Failed
+        assert run_checked(path, "", { h => hashes_to(h, "") }, { _ => told += 1 }, || true, || ()) == .NotTrusted
+        assert run_checked(path, "", { h => hashes_to(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") }, { _ => told += 1 }, || true, || ()) == .NotTrusted
         assert told == 0
     }
 }
@@ -61,4 +63,11 @@ test "one job at a time" {
     s.stage = .Running
     s.ask(.Install { driver: .ViGEmBus })
     assert s.job == (Job.Install { driver: .HidHide })
+}
+
+test "looking for updates gives way to what the user asks" {
+    let s = Setup {}
+    s.ask(.Check)
+    s.ask(.Mode { index: 1 })
+    assert s.job == (Job.Mode { index: 1 })
 }

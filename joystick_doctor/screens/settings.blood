@@ -5,10 +5,27 @@ pub enum SettingsMsg {
     Language { to: joystick_doctor.prefs.Language }
     Theme { to: joystick_doctor.theme.Mode }
     OpenFolder
+    CheckUpdate
+    Update
+}
+
+/// What the window knows about newer versions of the app.
+@derive(Copy) pub struct Updates { pub job: joystick_doctor.setup.Job = .None, pub stage: joystick_doctor.setup.Stage = .Idle, pub asked: bool = false }
+
+priv fn update_text(l: joystick_doctor.text.Lang, u: Updates, version: str) -> str {
+    let k: joystick_doctor.text.Key = match u.stage {
+        .NoNetwork => .UpdateNoNetwork, .NoRelease => .SetupNoRelease, .NotTrusted => .UpdateNotTrusted
+        .Finding => .SetupFinding, .Downloading => .SetupDownloading, .Checking => .SetupChecking, .Running => .SetupRunning
+        .Cancelled => .SetupCancelled, .Failed => .SetupFailed, .Restart => .SetupRestart
+        .Done => if u.job == joystick_doctor.setup.Job.Update { .SetupDone } else { .UpdateNone }
+        .Idle => return ""
+    }
+    if u.stage == .Done && u.job == joystick_doctor.setup.Job.Check && !version.is_empty() { return joystick_doctor.text.tr_value(l, .UpdateFound, version) }
+    joystick_doctor.text.tr(l, k)
 }
 
 pub fn settings<Msg>(
-    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.prefs.Prefs
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.prefs.Prefs, u: Updates, version: str
     send: SettingsMsg -> Msg
 ) {
     let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
@@ -36,6 +53,18 @@ pub fn settings<Msg>(
                     joystick_doctor.widgets.choice(
                         mut v, p, "contrast", joystick_doctor.text.tr(l, .Contrast), now.theme == .Contrast, send(.Theme { to: .Contrast })
                     )
+                }
+            }
+            v.col("update", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Updates), v.style(p.strong()))
+                v.text("own", joystick_doctor.text.tr_value(l, .ThisVersion, joystick_doctor.VERSION), v.style(p.body()))
+                let text = if u.asked || !version.is_empty() { update_text(l, u, version) } else { "" }
+                if !text.is_empty() { v.text("stage", text, v.style(p.body())); v.describe_live_polite() }
+                if !u.stage.busy() || !u.asked {
+                    v.row("options", ui.Box { gap: 8.0 }) { mut v =>
+                        if !version.is_empty() { joystick_doctor.widgets.primary(mut v, p, "get", joystick_doctor.text.tr(l, .UpdateGet), send(.Update)) }
+                        joystick_doctor.widgets.quiet(mut v, p, "check", joystick_doctor.text.tr(l, .UpdateCheck), send(.CheckUpdate))
+                    }
                 }
             }
             v.col("files", ui.Box { gap: 8.0 }) { mut v =>

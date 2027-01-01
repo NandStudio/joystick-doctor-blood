@@ -1,0 +1,27 @@
+namespace joystick_doctor.update
+
+priv const HASH: str = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"
+
+priv fn page(digest: str) -> Result<Vec<u8>, pad_io.download.DownloadError> {
+    let url = "https://github.com/$REPO/releases/download/v0.3.0/joystick-doctor-blood-0.3.0-setup.exe"
+    .Ok(std.bytes.of_str("{\"tag_name\":\"v0.3.0\",\"assets\":[{\"name\":\"joystick-doctor-blood-0.3.0-setup.exe\",\"browser_download_url\":\"$url\",\"digest\":$digest}]}"))
+}
+
+test "a newer version is offered with the hash of its installer" {
+    let .Ok(found) = check("0.2.0", { _, _ => page("\"sha256:$HASH\"") }) else { assert false; return }
+    let .Some(u) = found else { assert false; return }
+    assert u.version == "0.3.0"
+    assert u.sha256 == HASH.lower()
+    assert check("0.3.0", { _, _ => page("\"sha256:$HASH\"") }) == .Ok(.None)
+}
+
+test "an update without a usable hash is not offered" {
+    for digest in ["null", "\"\"", "\"sha256:12\"", "\"md5:$HASH\""] {
+        assert check("0.2.0", { _, _ => page(digest) }) == .Err(.NotTrusted)
+    }
+}
+
+test "without releases or a network the reason is told" {
+    assert check("0.2.0", { _, _ => .Err(.Refused { status: 404 }) }) == .Err(.NoRelease)
+    assert check("0.2.0", { _, _ => .Err(.NoNetwork) }) == .Err(.NoNetwork)
+}
