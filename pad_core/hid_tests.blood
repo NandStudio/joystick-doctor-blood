@@ -8,9 +8,7 @@ priv fn agree(family: str, parse: [u8] -> Option<PadState>) -> u64 needs { std.s
     for c in std.json.decode<Vec<HidCase>>(pad_core.fixture.read("hid")?)? {
         if c.family != family { continue }
         n += 1
-        let d: Vec<u8> = []
-        for b in c.data { d.push(b.to_u8()) }
-        let got = parse(d)
+        let got = parse(pad_core.fixture.bytes(c.data))
         let .Some(row) = c.out else { assert got is .None; continue }
         let .Some(s) = got else { assert false; continue }
         let want = pad_core.fixture.sample(row)

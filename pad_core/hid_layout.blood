@@ -1,0 +1,137 @@
+namespace pad_core
+
+/// Where one value sits inside a report. `offset` and `size` are in bits.
+@derive(Copy, Eq)
+pub struct HidField {
+    pub report: u64 = 0
+    pub page: u64 = 0
+    pub usage: u64 = 0
+    pub offset: u64 = 0
+    pub size: u64 = 0
+    pub low: i64 = 0
+    pub high: i64 = 0
+    /// A value outside the range means released.
+    pub nullable: bool = false
+}
+
+/// What a controller says its reports look like.
+pub struct HidLayout {
+    pub fields: Vec<HidField> = []
+    /// The buttons again, in the order of their numbers.
+    pub buttons: Vec<HidField> = []
+    /// Every report starts with a byte that tells which one it is.
+    pub numbered: bool = false
+}
+
+/// Far more than any controller needs. A broken descriptor may ask for millions.
+priv const MOST_BITS: u64 = 32768
+priv const MOST_FIELDS: u64 = 1024
+
+priv fn item(d: [u8]) -> u64 {
+    let out: u64 = 0
+    for i in 0..d.len() { out |= d[i].to_u64() << (8 * i).to_u32() }
+    out
+}
+
+/// `v` as a number of `bits` bits that can be negative.
+priv fn signed(v: u64, bits: u64) -> i64 {
+    if bits == 0 || bits >= 63 || v & (1u64 << (bits - 1).to_u32()) == 0 { return v.to_i64() }
+    v.to_i64() - (1u64 << bits.to_u32()).to_i64()
+}
+
+/// The part of a descriptor that `push` keeps and `pop` brings back.
+@derive(Copy)
+priv struct Globals {
+    page: u64 = 0
+    size: u64 = 0
+    count: u64 = 0
+    low: u64 = 0
+    low_bits: u64 = 8
+    high: u64 = 0
+    high_bits: u64 = 8
+    report: u64 = 0
+    offset: u64 = 0
+}
+
+/// The range of the values. Many descriptors write 255 in one byte, which is not -1.
+priv fn Globals.range(g: Globals) -> (i64, i64) {
+    let low = signed(g.low, g.low_bits)
+    let high = signed(g.high, g.high_bits)
+    (low, if high < low { g.high.to_i64() } else { high })
+}
+
+/// The usages named since the last main item.
+priv struct Usages { named: Vec<(u64, u64)> = [], from: Option<u64> = .None, to: Option<u64> = .None }
+
+/// The page and usage of value number `slot`. The last one repeats.
+priv fn Usages.at(u: Usages, page: u64, slot: u64) -> (u64, u64) {
+    if u.from is .Some(from) && u.to is .Some(to) && to >= from { return (page, from + std.num.min(slot, to - from)) }
+    if u.named.len() == 0 { return (page, 0) }
+    u.named[std.num.min(slot, u.named.len() - 1)]
+}
+
+/// Finds the input values that a HID report descriptor describes. Nothing when it has none.
+pub fn layout(d: [u8]) -> Option<HidLayout> {
+    let out = HidLayout {}
+    let g = Globals {}
+    let kept: Vec<Globals> = []
+    let u = Usages {}
+    let i: u64 = 0
+    while i < d.len() {
+        let prefix = d[i]
+        i += 1
+        if prefix == 0xFE {
+            if i + 2 > d.len() { break }
+            i += 2 + d[i].to_u64()
+            continue
+        }
+        let size = if prefix & 3 == 3 { 4u64 } else { (prefix & 3).to_u64() }
+        let data = d[i..std.num.min(i + size, d.len())]
+        i += size
+        let value = item(data)
+        let bits = if data.len() == 0 { 8u64 } else { data.len() * 8 }
+        match (prefix >> 2 & 3, prefix >> 4) {
+            (1, 0x0) => g.page = value
+            (1, 0x1) => { g.low = value; g.low_bits = bits }
+            (1, 0x2) => { g.high = value; g.high_bits = bits }
+            (1, 0x7) => g.size = value
+            (1, 0x8) => { g.report = value; g.offset = 0; out.numbered = true }
+            (1, 0x9) => g.count = value
+            (1, 0xA) => kept.push(g)
+            (1, 0xB) => if kept.len() > 0 { g = kept[kept.len() - 1]; kept.truncate(kept.len() - 1) }
+            (2, 0x0) => u.named.push((g.page, value))
+            (2, 0x1) => u.from = .Some(value)
+            (2, 0x2) => u.to = .Some(value)
+            (0, kind) => {
+                if kind == 0x8 {
+                    if g.size > MOST_BITS || g.count > MOST_BITS || g.size * g.count > MOST_BITS { return .None }
+                    // Constant bits are padding and arrays are for keyboards.
+                    if value & 3 == 2 && g.size > 0 && g.size <= 32 {
+                        if out.fields.len() + g.count > MOST_FIELDS { return .None }
+                        let (low, high) = g.range()
+                        for slot in 0..g.count {
+                            let (page, usage) = u.at(g.page, slot)
+                            out.fields.push(HidField {
+                                report: g.report, page, usage, offset: g.offset + slot * g.size, size: g.size, low, high, nullable: value & 0x40 != 0
+                            })
+                        }
+                    }
+                    g.offset += g.size * g.count
+                }
+                u = Usages {}
+            }
+            _ => { }
+        }
+    }
+    if out.fields.len() == 0 { return .None }
+    for f in out.fields {
+        if f.page != PAGE_BUTTON { continue }
+        out.buttons.push(f)
+        let at = out.buttons.len() - 1
+        while at > 0 && out.buttons[at - 1].usage > f.usage { out.buttons[at] = out.buttons[at - 1]; at -= 1 }
+        out.buttons[at] = f
+    }
+    .Some(out)
+}
+
+priv const PAGE_BUTTON: u64 = 0x09

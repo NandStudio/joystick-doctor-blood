@@ -1,0 +1,43 @@
+namespace pad_core
+
+@derive(std.Json) priv struct ReadCase { data: Vec<u64>, out: Option<Vec<f64>> }
+@derive(std.Json) priv struct LayoutCase { descriptor: Vec<u64>, numbered: bool, reads: Vec<ReadCase>, fields: Vec<Vec<i64>> }
+
+priv fn layout_cases() -> Vec<LayoutCase> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    std.json.decode<Vec<LayoutCase>>(pad_core.fixture.read("layout")?)?
+}
+
+test "descriptors are understood as the Python engine does" {
+    provide { std.sys.SystemFs } {
+        let cases = layout_cases()?
+        assert cases.len() == 62
+        for c in cases {
+            let .Some(l) = layout(pad_core.fixture.bytes(c.descriptor)) else { assert false; continue }
+            assert l.numbered == c.numbered
+            assert l.fields.len() == c.fields.len()
+            for i in 0..c.fields.len() {
+                let f = l.fields[i]
+                let now = [f.report.to_i64(), f.page.to_i64(), f.usage.to_i64(), f.offset.to_i64(), f.size.to_i64(), f.low, f.high, if f.nullable { 1i64 } else { 0 }]
+                assert now == c.fields[i]
+            }
+        }
+    }
+}
+
+test "a descriptor that asks for too much is refused" {
+    // Input of 65535 values of 255 bits each.
+    assert layout([0x75, 0xFF, 0x96, 0xFF, 0xFF, 0x81, 0x02]) is .None
+    assert layout([0x77, 0xFF, 0xFF, 0xFF, 0xFF, 0x97, 0xFF, 0xFF, 0xFF, 0xFF, 0x81, 0x02]) is .None
+    assert layout([]) is .None
+}
+
+test "any bytes are safe to read as a descriptor" (seed: u64, mut t: std.Tape) {
+    for _ in 0..40 {
+        let d: Vec<u8> = []
+        // Half of the bytes are common items, so that whole descriptors come out too.
+        for _ in 0..t.pick(60) { d.push(if t.pick(2) == 0 { COMMON[t.pick(COMMON.len())] } else { t.pick(256).to_u8() }) }
+        if layout(d) is .Some(l) { assert l.fields.len() > 0 && l.fields.len() <= MOST_FIELDS }
+    }
+}
+
+priv const COMMON: [u8; 12] = [0x05, 0x09, 0x15, 0x25, 0x75, 0x95, 0x81, 0x85, 0xA4, 0xB4, 0x19, 0x29]

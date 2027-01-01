@@ -228,6 +228,95 @@ def main(source, out):
                     answer[4:6] = data[8] / 255, data[9] / 255
                 yield {"family": name, "data": list(data), "out": answer}
 
+    def layout_cases():
+        """Descriptors with the readings they give, one after another, since a short report keeps what came before."""
+        from engine.device import hid_generic, hid_util
+
+        # The engine reads a value below zero as a large one.
+        def below_zero(read):
+            def fixed(value, field):
+                if field.logical_min < 0 and value >> (field.size - 1):
+                    value -= 1 << field.size
+                return read(value, field)
+            return fixed
+
+        hid_util._axis_from_field = below_zero(hid_util._axis_from_field)
+        whole_trigger = hid_util._trigger_from_field
+
+        def trigger(value, field):
+            if field.logical_min >= 0:
+                return whole_trigger(value, field)
+            value = value - (1 << field.size) if value >> (field.size - 1) else value
+            return clamp((value - field.logical_min) / (field.logical_max - field.logical_min), 0.0)
+
+        hid_util._trigger_from_field = trigger
+
+        def short(tag, value, size=1):
+            return [tag | (1 if size == 1 else 2), *(value & (256 ** size - 1)).to_bytes(size, "little")]
+
+        def made():
+            wide = rng.choice((8, 8, 10, 12, 16))
+            low, high = rng.choice(((0, 2 ** wide - 1), (0, 255), (-(2 ** (wide - 1)), 2 ** (wide - 1) - 1)))
+            d = short(0x04, 1) + short(0x08, 5) + short(0xA0, 1)
+            if rng.random() < 0.3:
+                d += short(0x84, rng.choice((1, 3)))
+            names = rng.choice(((0x30, 0x31, 0x32, 0x35), (0x30, 0x31, 0x33, 0x34, 0x32), (0x30, 0x31, 0x33, 0x34, 0x32, 0x35), (0x30, 0x31)))
+            d += short(0x14, low, 2)
+            d += short(0x24, high, 2)
+            d += short(0x74, wide) + short(0x94, len(names))
+            for name in names:
+                d += short(0x08, name)
+            d += short(0x80, 2)
+            if (wide * len(names)) % 8:
+                d += short(0x74, 8 - (wide * len(names)) % 8) + short(0x94, 1) + short(0x80, 3)
+            if rng.random() < 0.3:
+                d += [0xA4] + short(0x04, 2) + short(0x08, 0xC5) + short(0x08, 0xC4) + short(0x14, 0) + short(0x24, 255, 2)
+                d += short(0x74, 8) + short(0x94, 2) + short(0x80, 2) + [0xB4]
+            first = rng.choice((0, 1))
+            d += short(0x08, 0x39) + short(0x14, first) + short(0x24, first + 7) + short(0x74, 4) + short(0x94, 1) + short(0x80, 0x42)
+            keys = rng.choice((4, 12, 20))
+            d += short(0x04, 9) + short(0x18, 1) + short(0x28, keys) + short(0x14, 0) + short(0x24, 1) + short(0x74, 1)
+            return bytes(d + short(0x94, keys) + short(0x80, 2) + [0xC0])
+
+        real = {
+            hid_generic._A1WC_DESCRIPTOR: (
+                "80 80 80 80 80 80 80 80 80 f2 00 00 00 00 00", "80 80 80 80 80 80 80 80 00 80 00 00 00 00 00",
+                "80 80 80 80 80 80 80 80 80 84 00 00 00 00 00", "80 80 80 80 80 80 80 80 80 77 00 00 00 00 00",
+                "80 80 80 80 80 80 80 80 00 bd 02 00 00 00 00", "80 80 80 80 80 80 80 80 00 80 02 00 07 00 00",
+                "80 80 80 80 80 80 80 80 00 80 00 01 00 00 00", "ff ff d3 d3 ff ff 00 00 00 80 00 00 00 00 00",
+                "00 00 9d 9d 80 80 80 80 80 88 00 00 00 00 00", "80 80 80 80 22 22 80 80 00 80 00 00 00 00 00",
+            ),
+            hid_generic._DBLUE_DESCRIPTOR: (
+                "80 80 00 80 80 0f 00 00", "80 80 00 80 80 4f 00 00", "80 80 00 80 80 0f 40 00", "80 80 00 80 80 0f 80 00",
+                "80 80 00 80 80 06 00 00", "80 80 00 48 ff 0f 00 00", "80 80 00 ff 9f 0f 00 00", "80 80 00 80 80 0f 08 00",
+            ),
+        }
+        cases = [(d, [bytes.fromhex(r) for r in reports]) for d, reports in real.items()]
+        for _ in range(60):
+            d = made()
+            found = hid_util.layout_from_descriptor(d)
+            size = (max(f.bit_offset + f.size for f in found.fields) + 7) // 8 + found.numbered
+            reports = []
+            for i in range(8):
+                data = bytearray(rng.randrange(256) for _ in range(size))
+                if i == 3:
+                    data = bytearray(v for v in data for _ in (0, 1))[:size]
+                if found.numbered and i != 6:
+                    data[0] = found.fields[0].report_id
+                reports.append(bytes(data[: rng.randrange(1, size)] if i == 5 else data))
+            cases.append((d, reports))
+        for d, reports in cases:
+            found = hid_util.layout_from_descriptor(d)
+            last, mode, reads = None, {"kind": None}, []
+            for data in reports:
+                answer = hid_util.parse_hid_layout(data, found, last, mode)
+                last = answer or last
+                reads.append({"data": list(data), "out": row(answer) if answer else None})
+            yield {
+                "descriptor": list(d), "numbered": found.numbered, "reads": reads,
+                "fields": [[f.report_id, f.page, f.usage, f.bit_offset, f.size, f.logical_min, f.logical_max, int(f.null_state)] for f in found.fields],
+            }
+
     out.mkdir(parents=True, exist_ok=True)
     for name, cases in (
         ("calibrate", calibrate_cases()),
@@ -235,6 +324,7 @@ def main(source, out):
         ("guided", guided_cases()),
         ("remap", remap_cases()),
         ("hid", hid_cases()),
+        ("layout", layout_cases()),
     ):
         lines = ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases)
         (out / f"{name}.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")
