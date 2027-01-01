@@ -17,3 +17,12 @@ test "controllers that are not for XInput are listed by vendor and product" {
     let d = pad_io.hid.HidInfo { vendor: 0x054C, product: 0x09CC, path: "p", name: "Wireless Controller" }
     assert listing([], [d]) == "HID 054c:09cc: Wireless Controller\n"
 }
+
+test "with --no-hide HidHide is never found" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("P\\HidHide\\x64")?
+        std.sys.Fs.write_atomic("P\\HidHide\\x64\\HidHideCLI.exe", [1u8])?
+        assert joystick_doctor.hidhide.Hider { roots: hide_roots("", ["P"]) }.cli() is .Some(_)
+        assert joystick_doctor.hidhide.Hider { roots: hide_roots(NO_HIDE, ["P"]) }.cli() is .None
+    }
+}

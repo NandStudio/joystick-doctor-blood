@@ -20,7 +20,7 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 
 - Windows 10 or 11, 64-bit, on a processor with AVX2.
 - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) for the virtual controller. Everything else works without it.
-- [HidHide](https://github.com/nefarius/HidHide/releases), optional, so games do not see two controllers. This app adds itself to the list of programs that can see hidden devices, and stays there.
+- [HidHide](https://github.com/nefarius/HidHide/releases), optional, so games do not see two controllers. This app adds itself to the list of programs that can see hidden devices, and stays there. Started with `--no-hide`, it never uses HidHide.
 
 ## Known limits
 

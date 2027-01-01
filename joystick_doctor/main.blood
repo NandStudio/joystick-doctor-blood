@@ -33,6 +33,12 @@ priv fn program_folders() -> Vec<str> needs { std.sys.Env } {
     out
 }
 
+/// With this argument HidHide is never looked for, so its settings stay as they are.
+pub const NO_HIDE: str = "--no-hide"
+
+/// Where to look for HidHide.
+pub fn hide_roots(first: str, folders: [str]) -> Vec<str> { if first == NO_HIDE { [] } else { folders.to_vec() } }
+
 /// The folder the window loads its fonts from, or nothing when they could not be written.
 priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fonts.Fonts } {
     let .Some(data) = app_folder(OWN_FOLDER) else { return .None }
@@ -87,7 +93,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
             return 0
         }
         pad_io.smoothing.Smoothing.use_gray()
-        let hider = joystick_doctor.hidhide.Hider { roots: program_folders(), folder: app_folder(OWN_FOLDER) ?? "" }
+        let hider = joystick_doctor.hidhide.Hider { roots: hide_roots(first, program_folders()), folder: app_folder(OWN_FOLDER) ?? "" }
         if open_window(if pad_io.language.is_spanish() { .Es } else { .En }, font_folder(), app_folder(OWN_FOLDER) ?? "", app_folder("joystick-doctor") ?? "", hider) { 0 } else { 1 }
     }
 }

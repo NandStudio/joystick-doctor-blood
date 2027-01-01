@@ -20,7 +20,7 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 - Windows 10 u 11 de 64 bits, en un procesador con AVX2.
 - [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) para el mando virtual. Lo demás funciona sin él.
-- [HidHide](https://github.com/nefarius/HidHide/releases), opcional, para que los juegos no vean dos mandos. La app se añade a la lista de programas que pueden ver los dispositivos ocultos, y se queda en ella.
+- [HidHide](https://github.com/nefarius/HidHide/releases), opcional, para que los juegos no vean dos mandos. La app se añade a la lista de programas que pueden ver los dispositivos ocultos, y se queda en ella. Abierta con `--no-hide`, nunca usa HidHide.
 
 ## Límites conocidos
 
