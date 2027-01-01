@@ -2,6 +2,7 @@ namespace joystick_doctor.app
 
 pub const WIDTH: f32 = 1280.0
 pub const HEIGHT: f32 = 800.0
+priv const SIDE_WIDTH: f32 = 330.0
 priv const MIN_WIDTH: f32 = 960.0
 priv const MIN_HEIGHT: f32 = 640.0
 
@@ -19,6 +20,13 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
         v.text("title", title, v.style(joystick_doctor.theme.title()))
         let detail = if a.now.connected { a.now.state.line() } else { "Connect one by USB or Bluetooth." }
         v.text("detail", detail, v.style(joystick_doctor.theme.quiet()))
+        v.row("body", ui.Box { h: .Fill, gap: 24.0, pad: ui.Insets.all(0.0) }) { mut v =>
+            v.col("pad", ui.Box { h: .Fill }) { _v => () }
+            v.col("side", ui.Box { w: .Fixed { pt: SIDE_WIDTH }, gap: 16.0 }) { mut v =>
+                joystick_doctor.widgets.stick(mut v, "left", "Left stick", a.now.state.lx, a.now.state.ly)
+                joystick_doctor.widgets.stick(mut v, "right", "Right stick", a.now.state.rx, a.now.state.ry)
+            }
+        }
     }
 }
 

@@ -9,3 +9,9 @@ pub fn line() -> ui.Color { ui.Color.from_rgb(0x7a7a7a, 1.0) }
 
 pub fn title() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 25.0 } } }
 pub fn quiet() -> ui.Style { ui.Style { color: .Some(muted()), font: ui.Font { size_pt: 13.0 } } }
+pub fn heading() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 17.0 } } }
+pub fn number() -> ui.Style { ui.Style { color: .Some(ink()), font: ui.Font { size_pt: 15.0, tabular_digits: true } } }
+
+pub fn card() -> ui.Style {
+    ui.Style { bg: .Some(surface()), radius: 28.0, pad: ui.Insets.all(16.0) }
+}

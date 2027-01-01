@@ -1,0 +1,11 @@
+namespace joystick_doctor.widgets
+
+test "a stick pushed right touches the right edge" {
+    let p = stick_point(ui.canvas.Pt.new(70.0, 70.0), 60.0, 1.0, 0.0)
+    assert p == ui.canvas.Pt.new(130.0, 70.0)
+}
+
+test "a stick pushed up touches the top" {
+    let p = stick_point(ui.canvas.Pt.new(70.0, 70.0), 60.0, 0.0, 1.0)
+    assert p == ui.canvas.Pt.new(70.0, 10.0)
+}

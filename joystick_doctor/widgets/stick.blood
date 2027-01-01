@@ -1,0 +1,41 @@
+namespace joystick_doctor.widgets
+
+pub const STICK_SIZE: f32 = 132.0
+
+/// Where a stick reading lands on screen. Up is positive for the pad and negative for the screen.
+pub fn stick_point(center: ui.canvas.Pt, radius: f32, x: f32, y: f32) -> ui.canvas.Pt {
+    ui.canvas.Pt.new(center.x + x * radius, center.y - y * radius)
+}
+
+/// A filled circle: one ring as wide as its own radius.
+pub fn disc(mut c: ui.canvas.Ctx, at: ui.canvas.Pt, radius: f32, ink: ui.Color) {
+    c.arc(at, radius * 0.5, 0.0, std.f32.TAU, ui.canvas.StrokeStyle { width: radius, ink })
+}
+
+pub fn circle(mut c: ui.canvas.Ctx, at: ui.canvas.Pt, radius: f32, width: f32, ink: ui.Color) {
+    c.arc(at, radius, 0.0, std.f32.TAU, ui.canvas.StrokeStyle { width, ink })
+}
+
+priv fn paint_stick(mut c: ui.canvas.Ctx, x: f32, y: f32) {
+    let mid = ui.canvas.Pt.new(STICK_SIZE * 0.5, STICK_SIZE * 0.5)
+    let radius = STICK_SIZE * 0.5 - 10.0
+    let hair = ui.canvas.StrokeStyle { width: 1.0, ink: joystick_doctor.theme.line() }
+    c.line(stick_point(mid, radius, -1.0, 0.0), stick_point(mid, radius, 1.0, 0.0), hair)
+    c.line(stick_point(mid, radius, 0.0, -1.0), stick_point(mid, radius, 0.0, 1.0), hair)
+    circle(mut c, mid, radius, 2.0, joystick_doctor.theme.line())
+    let at = stick_point(mid, radius, x, y)
+    c.line(mid, at, ui.canvas.StrokeStyle { width: 2.0, ink: joystick_doctor.theme.ink(), caps: ui.CAP_ROUND })
+    disc(mut c, at, 7.0, joystick_doctor.theme.ink())
+}
+
+/// One stick: the circle it moves in and its two numbers.
+pub fn stick<Msg>(mut v: ui.View<Msg>, key: str, name: str, x: f32, y: f32) {
+    v.row(key, ui.Box { style: v.style(joystick_doctor.theme.card()), gap: 20.0, align: .Center }) { mut v =>
+        v.canvas("dial", ui.Size { w: STICK_SIZE, h: STICK_SIZE }) { mut c, _ => paint_stick(mut c, x, y) }
+        v.col("text", ui.Box { gap: 6.0 }) { mut v =>
+            v.text("name", name, v.style(joystick_doctor.theme.heading()))
+            v.text("x", "X ${pad_core.signed2(x)}", v.style(joystick_doctor.theme.number()))
+            v.text("y", "Y ${pad_core.signed2(y)}", v.style(joystick_doctor.theme.number()))
+        }
+    }
+}
