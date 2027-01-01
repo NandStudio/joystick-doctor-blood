@@ -1,0 +1,5 @@
+namespace joystick_doctor
+
+test "the banner names the app and its version" {
+    assert banner() == "Joystick Doctor 0.1.0"
+}

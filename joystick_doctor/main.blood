@@ -1,0 +1,9 @@
+namespace joystick_doctor
+
+pub const VERSION: str = "0.1.0"
+
+pub fn banner() -> str { "Joystick Doctor ${VERSION}" }
+
+pub fn main() needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(banner())
+}

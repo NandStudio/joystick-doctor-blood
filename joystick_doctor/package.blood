@@ -1,0 +1,6 @@
+Package {
+    name: "joystick_doctor"
+    version: "0.1.0"
+    entry: "joystick_doctor.main"
+    caps: [.Stdio]
+}
