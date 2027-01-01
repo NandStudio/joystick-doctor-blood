@@ -98,10 +98,10 @@ pub fn pad<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, key: str,
         for b in round_keys() {
             if b.3.is_empty() { continue }
             let text = 18.0 * k
-            let at = ui.Insets { left: (b.1.x - b.2) * k, top: b.1.y * k - text * 0.68, right: 0.0, bottom: 0.0, specified: true }
+            let at = ui.Insets { left: (b.1.x - b.2) * k, top: b.1.y * k - text * 0.61, right: 0.0, bottom: 0.0, specified: true }
             let color = if s.pressed(b.0) { p.paper } else { p.muted }
             v.col(b.3, ui.Box { w: .Fixed { pt: (b.1.x + b.2) * k }, align: .Center, pad: at }) { mut v =>
-                v.text("t", b.3, v.style(ui.Style { color: .Some(color), font: ui.Font { size_pt: text } }))
+                v.text("t", b.3, v.style(ui.Style { color: .Some(color), font: ui.Font { size_pt: text, face: joystick_doctor.theme.STRONG_FACE } }))
             }
         }
     }

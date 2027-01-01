@@ -1,5 +1,10 @@
 namespace joystick_doctor.theme
 
+/// Caprasimo for titles, Figtree for everything else. A face that failed to load shows as the system one.
+pub const TITLE_FACE: u8 = ui.FACE_USER
+pub const BODY_FACE: u8 = ui.FACE_USER + 1
+pub const STRONG_FACE: u8 = ui.FACE_USER + 2
+
 @derive(Copy, Eq, Show) pub enum Mode { Light, Dark, Contrast }
 
 /// Greys as 0xRRGGBB. The one accent is the ink itself, so the pad and its numbers carry the contrast.
@@ -53,12 +58,12 @@ pub fn Palette.of(m: Mode) -> Palette {
     }
 }
 
-pub fn Palette.title(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 25.0 } } }
-pub fn Palette.big(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 32.0, tabular_digits: true } } }
-pub fn Palette.body(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 15.0 } } }
-pub fn Palette.number(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 15.0, tabular_digits: true } } }
-pub fn Palette.quiet(p: Palette) -> ui.Style { ui.Style { color: .Some(p.muted), font: ui.Font { size_pt: 13.0 } } }
-pub fn Palette.small(p: Palette) -> ui.Style { ui.Style { color: .Some(p.muted), font: ui.Font { size_pt: 12.0 } } }
+pub fn Palette.title(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 25.0, face: TITLE_FACE } } }
+pub fn Palette.big(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 32.0, face: TITLE_FACE, tabular_digits: true } } }
+pub fn Palette.body(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 15.0, face: BODY_FACE } } }
+pub fn Palette.number(p: Palette) -> ui.Style { ui.Style { color: .Some(p.ink), font: ui.Font { size_pt: 15.0, face: BODY_FACE, tabular_digits: true } } }
+pub fn Palette.quiet(p: Palette) -> ui.Style { ui.Style { color: .Some(p.muted), font: ui.Font { size_pt: 13.0, face: BODY_FACE } } }
+pub fn Palette.small(p: Palette) -> ui.Style { ui.Style { color: .Some(p.muted), font: ui.Font { size_pt: 12.0, face: BODY_FACE } } }
 
 pub fn Palette.card(p: Palette) -> ui.Style {
     ui.Style { bg: .Some(p.surface), border: .Some(p.line), border_w: p.edge, radius: 28.0, pad: ui.Insets.all(16.0) }
@@ -68,6 +73,6 @@ pub fn Palette.card(p: Palette) -> ui.Style {
 pub fn Palette.primary(p: Palette) -> ui.Style {
     ui.Style {
         bg: .Some(p.ink), hover_bg: .Some(p.ink_pressed), pressed_bg: .Some(p.ink_pressed)
-        color: .Some(p.paper), radius: 16.0, pad: ui.Insets.xy(18.0, 11.0), font: ui.Font { size_pt: 14.0 }
+        color: .Some(p.paper), radius: 16.0, pad: ui.Insets.xy(18.0, 11.0), font: ui.Font { size_pt: 14.0, face: STRONG_FACE }
     }
 }

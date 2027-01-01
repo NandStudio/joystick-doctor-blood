@@ -19,14 +19,29 @@ priv fn list_pads() needs { std.sys.Stdio, pad_io.xinput.XInput } fails { std.sy
     std.sys.Stdio.write_out(listing(pads))?
 }
 
-priv fn open_window() -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
+/// Where this app keeps its files.
+priv fn data_folder() -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var_non_empty("LOCALAPPDATA") is .Some(base) { .Some("$base\\joystick-doctor-blood") } else { .None }
+}
+
+/// The folder the window loads its fonts from, or nothing when they could not be written.
+priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fonts.Fonts } {
+    let .Some(data) = data_folder() else { return .None }
+    let fonts = "$data\\fonts"
+    try {
+        pad_io.fonts.unpack(fonts)?
+        .Some(fonts)
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+priv fn open_window(fonts: Option<str>) -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let run = std.sync.Mutex.new(pad_core.DiagnoseRun.new())
     let control = joystick_doctor.session.Control.new()
     let opened = false
     scope {
         let reader = fork { joystick_doctor.session.read_loop(latest, run, control)? }
-        opened = joystick_doctor.app.run(latest, run)
+        opened = joystick_doctor.app.run(latest, run, fonts)
         control.stop()
         let _ = reader.join()
     }
@@ -42,11 +57,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.fonts.Fonts, std.sys.SystemFs, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0
         }
-        if open_window() { 0 } else { 1 }
+        if open_window(font_folder()) { 0 } else { 1 }
     }
 }

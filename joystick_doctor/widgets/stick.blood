@@ -7,9 +7,9 @@ pub fn stick_point(center: ui.canvas.Pt, radius: f32, x: f32, y: f32) -> ui.canv
     ui.canvas.Pt.new(center.x + x * radius, center.y - y * radius)
 }
 
-/// A filled circle: one ring as wide as its own radius.
+/// A filled circle: one ring whose inner edge overlaps in the middle, or a dot of background shows there.
 pub fn disc(mut c: ui.canvas.Ctx, at: ui.canvas.Pt, radius: f32, ink: ui.Color) {
-    c.arc(at, radius * 0.5, 0.0, std.f32.TAU, ui.canvas.StrokeStyle { width: radius, ink })
+    c.arc(at, radius * 0.5 - 0.5, 0.0, std.f32.TAU, ui.canvas.StrokeStyle { width: radius + 1.0, ink })
 }
 
 pub fn circle(mut c: ui.canvas.Ctx, at: ui.canvas.Pt, radius: f32, width: f32, ink: ui.Color) {

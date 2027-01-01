@@ -42,11 +42,17 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 
 /// Shows the window until it is closed. Returns false when Windows could not open it.
 pub fn run(
-    latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, run: std.sync.Mutex<pad_core.DiagnoseRun>
+    latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, run: std.sync.Mutex<pad_core.DiagnoseRun>,
+    fonts: Option<str>
 ) -> bool needs { ui.WindowHost } {
     let a = App {}
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
+    if fonts is .Some(folder) {
+        r.font(joystick_doctor.theme.TITLE_FACE, "$folder\\Caprasimo-Regular.ttf")
+        r.font(joystick_doctor.theme.BODY_FACE, "$folder\\Figtree-Regular.ttf")
+        r.font(joystick_doctor.theme.STRONG_FACE, "$folder\\Figtree-SemiBold.ttf")
+    }
     while r.next(
         mut a,
         { a, mut sh => {

@@ -1,0 +1,26 @@
+namespace pad_io.fonts
+
+test "every built-in file has its contents" {
+    provide { Fonts } {
+        for i in 0..FILES.len() {
+            let b = bytes(i)
+            if FILES[i].ends_with(".ttf") {
+                assert b.len() > 20000
+                assert b[0] == 0 && b[1] == 1 && b[2] == 0 && b[3] == 0
+            } else {
+                assert std.text.from_utf8_lossy(b).contains("SIL OPEN FONT LICENSE")
+            }
+        }
+        assert bytes(99).len() == 0
+    }
+}
+
+test "unpacking repairs a damaged font and leaves the rest" {
+    provide { Fonts, std.sys.MemFs } {
+        unpack("fonts")?
+        let path = "fonts\\Figtree-Regular.ttf"
+        std.sys.Fs.write_atomic(path, [1u8, 2u8])?
+        unpack("fonts")?
+        assert std.sys.Fs.read_os(std.path.OsPath.from_str(path))?.len() == bytes(2).len()
+    }
+}

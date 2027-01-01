@@ -2,7 +2,7 @@ Package {
     name: "joystick_doctor"
     version: "0.1.0"
     entry: "joystick_doctor.main"
-    caps: [.Clock, .Env, .Scheduler, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "pad_core" }
         Dep { name: "pad_io", allow_ffi: true }
