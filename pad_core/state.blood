@@ -1,0 +1,95 @@
+namespace pad_core
+
+/// Every input a rule can name. The order is part of the profile format.
+@derive(Copy, Eq, Show)
+pub enum Button {
+    A, B, X, Y, Lb, Rb, Ls, Rs, Back, Start, Guide
+    DpadUp, DpadDown, DpadLeft, DpadRight, Lt, Rt
+}
+
+pub const BUTTONS: [Button; 17] = [
+    .A, .B, .X, .Y, .Lb, .Rb, .Ls, .Rs, .Back, .Start, .Guide
+    .DpadUp, .DpadDown, .DpadLeft, .DpadRight, .Lt, .Rt
+]
+
+pub const TRIGGER_PRESS: f32 = 0.5
+
+pub fn Button.bit(b: Button) -> u32 {
+    match b {
+        .A => 0x1, .B => 0x2, .X => 0x4, .Y => 0x8
+        .Lb => 0x10, .Rb => 0x20, .Ls => 0x40, .Rs => 0x80
+        .Back => 0x100, .Start => 0x200, .Guide => 0x400
+        .DpadUp => 0x800, .DpadDown => 0x1000, .DpadLeft => 0x2000, .DpadRight => 0x4000
+        .Lt => 0x8000, .Rt => 0x10000
+    }
+}
+
+/// One reading. Sticks go from -1 to 1 with up and right positive, triggers from 0 to 1.
+@derive(Copy, Eq)
+pub struct PadState {
+    pub lx: f32 = 0.0
+    pub ly: f32 = 0.0
+    pub rx: f32 = 0.0
+    pub ry: f32 = 0.0
+    pub lt: f32 = 0.0
+    pub rt: f32 = 0.0
+    /// Digital buttons by `Button.bit`. The triggers are never set here.
+    pub held: u32 = 0
+    pub at_ns: u64 = 0
+}
+
+pub fn PadState.pressed(s: PadState, b: Button) -> bool {
+    match b {
+        .Lt => s.lt >= TRIGGER_PRESS
+        .Rt => s.rt >= TRIGGER_PRESS
+        _ => s.held & b.bit() != 0
+    }
+}
+
+/// Presses or releases a digital button, or moves a trigger to its end.
+pub fn PadState.set(mut s: PadState, b: Button, on: bool) {
+    match b {
+        .Lt => s.lt = if on { 1.0 } else { 0.0 }
+        .Rt => s.rt = if on { 1.0 } else { 0.0 }
+        _ => s.held = if on { s.held | b.bit() } else { s.held & ~b.bit() }
+    }
+}
+
+priv fn hundredths(x: f32) -> str {
+    let n = std.f32.round(std.f32.abs(x) * 100.0).to_u64()
+    let rest = n % 100
+    let pad = if rest < 10 { "0" } else { "" }
+    "${n / 100}.$pad$rest"
+}
+
+/// `x` with two decimals and always a sign.
+pub fn signed2(x: f32) -> str {
+    let sign = if std.f32.signum(x) < 0.0 { "-" } else { "+" }
+    "$sign${hundredths(x)}"
+}
+
+/// `x` with two decimals, for values that are never negative.
+pub fn plain2(x: f32) -> str { hundredths(x) }
+
+priv fn names(s: PadState, pairs: [(Button, str)], gap: str) -> str {
+    let out = ""
+    for p in pairs {
+        if s.pressed(p.0) {
+            if !out.is_empty() { out.push(gap) }
+            out.push(p.1)
+        }
+    }
+    if out.is_empty() { "-" } else { out }
+}
+
+/// One line for logs and for the command line.
+pub fn PadState.line(s: PadState) -> str {
+    let dpad = names(s, [(.DpadUp, "U"), (.DpadDown, "D"), (.DpadLeft, "L"), (.DpadRight, "R")], "")
+    let held = names(s, [
+        (.A, "A"), (.B, "B"), (.X, "X"), (.Y, "Y"), (.Lb, "LB"), (.Rb, "RB"), (.Ls, "LS"),
+        (.Rs, "RS"), (.Back, "Back"), (.Start, "Start"), (.Guide, "Guide"),
+    ], ",")
+    let left = "LS ${signed2(s.lx)},${signed2(s.ly)}"
+    let right = "RS ${signed2(s.rx)},${signed2(s.ry)}"
+    "$left  $right  LT ${plain2(s.lt)} RT ${plain2(s.rt)}  DPAD $dpad  [$held]"
+}

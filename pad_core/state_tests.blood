@@ -1,0 +1,23 @@
+namespace pad_core
+
+test "a pad at rest prints zeros and no buttons" {
+    assert PadState {}.line() == "LS +0.00,+0.00  RS +0.00,+0.00  LT 0.00 RT 0.00  DPAD -  [-]"
+}
+
+test "held buttons appear by name" {
+    let s = PadState { lx: 0.5, ly: -0.256, rt: 1.0 }
+    s.set(.A, true)
+    s.set(.Start, true)
+    s.set(.DpadUp, true)
+    assert s.line() == "LS +0.50,-0.26  RS +0.00,+0.00  LT 0.00 RT 1.00  DPAD U  [A,Start]"
+}
+
+test "each button changes only itself" {
+    for b in BUTTONS {
+        let s = PadState {}
+        s.set(b, true)
+        for other in BUTTONS { assert s.pressed(other) == (other == b) }
+        s.set(b, false)
+        assert s == PadState {}
+    }
+}
