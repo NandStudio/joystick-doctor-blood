@@ -35,6 +35,21 @@ pub fn Measuring.cancel(mut m: Measuring) {
     m.guide.stop()
 }
 
+@derive(Copy, Eq, Show)
+pub enum OutputStatus {
+    Off
+    On { slot: u32 }
+    BusMissing
+    Failed { code: u32 }
+}
+
+/// The virtual controller: what the window asks for and what the reader thread answers.
+pub struct Output {
+    pub wanted: bool = false
+    pub cal: pad_core.Calibration = pad_core.Calibration {}
+    pub status: OutputStatus = .Off
+}
+
 /// How the window steers the reader thread.
 pub struct Control {
     wanted: std.sync.Atomic<u32>
@@ -55,49 +70,95 @@ priv fn pick_slot(wanted: u32) -> u32 needs { pad_io.xinput.XInput } {
     ANY_SLOT
 }
 
-/// Reads until `Control.stop` is called.
-pub fn read_loop(
-    latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, control: Control
-) needs { pad_io.xinput.XInput, pad_io.timer.Timer } fails { pad_io.timer.TimerError } {
-    let pacer = pad_io.timer.open(READ_HZ)?
-    let slot = ANY_SLOT
-    let packet: u32 = 0
-    let last_ns: u64 = 0
-    let idle: u32 = 0
-    let reads: u32 = 0
-    let second_ns: u64 = 0
+/// The pad being read and how often it answers.
+priv struct Reader {
+    slot: u32 = ANY_SLOT
+    packet: u32 = 0
+    last_ns: u64 = 0
+    idle: u32 = 0
+    reads: u32 = 0
+    second_ns: u64 = 0
+}
+
+/// One reading, shared with the window. Nothing when no pad answers.
+priv fn Reader.step(
+    mut r: Reader, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, control: Control
+) -> Option<pad_core.PadState> needs { pad_io.xinput.XInput } {
+    // Asking Windows about an empty slot is slow, so look for a pad twice a second.
+    if r.slot == ANY_SLOT && r.idle % (READ_HZ / 2) == 0 { r.slot = pick_slot(control.wanted.load(.Acquire)) }
+    r.idle += 1
+    if r.slot == ANY_SLOT { return .None }
+    let now = std.perf.now_ns()
+    let .Some(got) = pad_io.xinput.poll(r.slot, now) else {
+        latest.with { mut v => v = Snapshot { packets: v.packets, lost: true } }
+        measuring.with { mut v => v.cancel() }
+        r = Reader { idle: 1 }
+        return .None
+    }
+    r.reads += 1
+    let rate: Option<u32> = if now - r.second_ns >= 1000000000 { .Some(r.reads) } else { .None }
+    if rate is .Some(_) { r.reads = 0; r.second_ns = now }
+    latest.with { mut v =>
+        if !v.connected || got.packet != r.packet {
+            v.gap_ns = if v.connected && r.last_ns != 0 { now - r.last_ns } else { 0 }
+            v.packets += 1
+            r.last_ns = now
+        }
+        v.state = got.state
+        v.slot = r.slot
+        v.connected = true
+        v.lost = false
+        if rate is .Some(hz) { v.rate_hz = if hz > 1 { hz } else { 0 } }
+    }
+    measuring.with { mut v => v.feed(got.state) }
+    r.packet = got.packet
+    .Some(got.state)
+}
+
+pub fn output_status(output: std.sync.Mutex<Output>) -> OutputStatus { output.with { mut o => o.status } }
+
+priv fn output_wanted(output: std.sync.Mutex<Output>) -> bool { output.with { mut o => o.wanted } }
+
+priv fn finish(output: std.sync.Mutex<Output>, status: OutputStatus) {
+    output.with { mut o => { o.wanted = false; o.status = status } }
+}
+
+/// Copies the pad into a virtual one until the window stops it or the pad leaves.
+priv fn drive(
+    mut r: Reader, mut pacer: pad_io.timer.Pacer, latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>
+    output: std.sync.Mutex<Output>, control: Control
+) needs { pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem } {
+    let pad = try { pad_io.vigem.open()? } catch {
+        pad_io.vigem.VigemError.BusMissing => { finish(output, .BusMissing); return }
+        pad_io.vigem.VigemError.PlugFailed { code } => { finish(output, .Failed { code }); return }
+        pad_io.vigem.VigemError.SendFailed { code } => { finish(output, .Failed { code }); return }
+    }
+    let refused: u32 = 0
+    let end: OutputStatus = .Off
     while !control.stopping.load(.Acquire) {
         pacer.wait()
-        // Asking Windows about an empty slot is slow, so look for a pad twice a second.
-        if slot == ANY_SLOT && idle % (READ_HZ / 2) == 0 { slot = pick_slot(control.wanted.load(.Acquire)) }
-        idle += 1
-        if slot == ANY_SLOT { continue }
-        let now = std.perf.now_ns()
-        if pad_io.xinput.poll(slot, now) is .Some(r) {
-            reads += 1
-            let rate: Option<u32> = if now - second_ns >= 1000000000 { .Some(reads) } else { .None }
-            if rate is .Some(_) { reads = 0; second_ns = now }
-            latest.with { mut v =>
-                if !v.connected || r.packet != packet {
-                    v.gap_ns = if v.connected && last_ns != 0 { now - last_ns } else { 0 }
-                    v.packets += 1
-                    last_ns = now
-                }
-                v.state = r.state
-                v.slot = slot
-                v.connected = true
-                v.lost = false
-                if rate is .Some(hz) { v.rate_hz = if hz > 1 { hz } else { 0 } }
-            }
-            measuring.with { mut v => v.feed(r.state) }
-            packet = r.packet
-        } else {
-            latest.with { mut v => v = Snapshot { packets: v.packets, lost: true } }
-            measuring.with { mut v => v.cancel() }
-            slot = ANY_SLOT
-            last_ns = 0
-            idle = 1
-        }
+        let .Some(state) = r.step(latest, measuring, control) else { break }
+        let (wanted, cal) = output.with { mut o => (o.wanted, o.cal) }
+        if !wanted { break }
+        let code = try { pad.send(pad_core.apply(state, cal))?; 0u32 } catch { pad_io.vigem.VigemError.SendFailed { code } => code, _ => 0 }
+        refused = if code == 0 { 0 } else { refused + 1 }
+        if refused > READ_HZ { end = .Failed { code }; break }
+        if pad.slot() is .Some(slot) { output.with { mut o => o.status = .On { slot } } }
+    }
+    pad.close()
+    finish(output, end)
+}
+
+/// Reads, and drives the virtual controller when asked, until `Control.stop` is called.
+pub fn read_loop(
+    latest: std.sync.Mutex<Snapshot>, measuring: std.sync.Mutex<Measuring>, output: std.sync.Mutex<Output>, control: Control
+) needs { pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem } fails { pad_io.timer.TimerError } {
+    let pacer = pad_io.timer.open(READ_HZ)?
+    let r = Reader {}
+    while !control.stopping.load(.Acquire) {
+        pacer.wait()
+        let found = r.step(latest, measuring, control) is .Some(_)
+        if found && output_wanted(output) { drive(mut r, mut pacer, latest, measuring, output, control) }
     }
     pacer.close()
 }

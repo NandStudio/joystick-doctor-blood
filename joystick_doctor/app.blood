@@ -46,8 +46,10 @@ pub fn App.go(mut a: App, to: joystick_doctor.screens.Screen, mut cmds: ui.Cmds<
 
 priv fn tick(
     mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
+    output: std.sync.Mutex<joystick_doctor.session.Output>
 ) {
     a.diagnosis.now = joystick_doctor.session.look(latest)
+    output.with { mut o => o.cal = a.curves.cal }
     measuring.with { mut m =>
         a.diagnosis.phase = m.run.phase
         a.diagnosis.remaining_ns = m.run.remaining_ns(std.perf.now_ns())
@@ -80,10 +82,11 @@ priv fn calibrate(
 
 pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
-    measuring: std.sync.Mutex<joystick_doctor.session.Measuring>, mut cmds: ui.Cmds<Msg>
+    measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
+    output: std.sync.Mutex<joystick_doctor.session.Output>, mut cmds: ui.Cmds<Msg>
 ) {
     match msg {
-        .Tick => tick(mut a, latest, measuring)
+        .Tick => tick(mut a, latest, measuring, output)
         .Go { to } => {
             measuring.with { mut m => m.guide.stop() }
             a.calibration.active = false
@@ -114,7 +117,8 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 
 /// Shows the window until it is closed. Returns false when Windows could not open it.
 pub fn run(
-    latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>,
+    latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
+    output: std.sync.Mutex<joystick_doctor.session.Output>,
     lang: joystick_doctor.text.Lang, fonts: Option<str>
 ) -> bool needs { ui.WindowHost } {
     let a = App { lang }
@@ -132,7 +136,7 @@ pub fn run(
             sh.every("live", std.time.millis(16), .Tick)
         } },
         { _w, a, mut v => draw(a, mut v) },
-        { mut a, move msg, mut cmds => a.update(msg, latest, measuring, mut cmds) },
+        { mut a, move msg, mut cmds => a.update(msg, latest, measuring, output, mut cmds) },
     ) { }
     r.open_error_count() == 0
 }

@@ -34,19 +34,21 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
     } catch { std.sys.IoError { .. } => .None }
 }
 
-priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>) -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, ui.WindowHost } {
+priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>) -> bool needs { std.tasks.Tasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+    let output = std.sync.Mutex.new(joystick_doctor.session.Output {})
     let control = joystick_doctor.session.Control.new()
     let opened = false
     scope {
-        let reader = fork { joystick_doctor.session.read_loop(latest, measuring, control)? }
-        opened = joystick_doctor.app.run(latest, measuring, lang, fonts)
+        let reader = fork { joystick_doctor.session.read_loop(latest, measuring, output, control)? }
+        opened = joystick_doctor.app.run(latest, measuring, output, lang, fonts)
         control.stop()
         let _ = reader.join()
     }
     let _ = std.sync.Mutex.into_inner(move latest)
     let _ = std.sync.Mutex.into_inner(move measuring)
+    let _ = std.sync.Mutex.into_inner(move output)
     opened
 }
 
@@ -57,7 +59,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.fonts.Fonts, pad_io.language.Language, std.sys.SystemFs, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.fonts.Fonts, pad_io.language.Language, std.sys.SystemFs, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0

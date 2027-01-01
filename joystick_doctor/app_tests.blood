@@ -203,13 +203,14 @@ test "a guided calibration ends with the limits Python finds" {
         let cases: Vec<GuideRow> = std.json.decode<Vec<GuideRow>>(file)?
         let latest = std.sync.Mutex.new(open_pad())
         let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output {})
         let cmds = ui.Cmds.new<Msg>()
         let a = App { at: .Calibration }
-        a.update(.Tick, latest, measuring, mut cmds)
+        a.update(.Tick, latest, measuring, output, mut cmds)
         assert sees(a).contains("Calibrate this controller")
-        a.update(.Calibration { msg: .Start }, latest, measuring, mut cmds)
+        a.update(.Calibration { msg: .Start }, latest, measuring, output, mut cmds)
         assert sees(a).contains("Step 1 of 5")
-        a.update(.Calibration { msg: .Next }, latest, measuring, mut cmds)
+        a.update(.Calibration { msg: .Next }, latest, measuring, output, mut cmds)
         assert sees(a).contains("Something moved.")
         let at_ns: u64 = 0
         for step in cases[0].steps {
@@ -220,7 +221,7 @@ test "a guided calibration ends with the limits Python finds" {
                     lt: r[4].to_f32(), rt: r[5].to_f32(), held: r[6].to_u32(), at_ns
                 }) }
             }
-            a.update(.Calibration { msg: .Next }, latest, measuring, mut cmds)
+            a.update(.Calibration { msg: .Next }, latest, measuring, output, mut cmds)
         }
         assert !a.calibration.active
         assert a.calibration.finished
@@ -230,6 +231,7 @@ test "a guided calibration ends with the limits Python finds" {
         assert sees(a).contains("Calibration in use")
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
     }
 }
 

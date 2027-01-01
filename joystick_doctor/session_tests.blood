@@ -14,6 +14,7 @@ test "the reader counts new packets and notices when the pad leaves" {
         let pad = pad_io.vigem.open()?
         let latest = std.sync.Mutex.new(Snapshot {})
         let measuring = std.sync.Mutex.new(Measuring {})
+        let output = std.sync.Mutex.new(Output {})
         let control = Control.new()
         let counted: u64 = 0
         let opened = false
@@ -21,7 +22,7 @@ test "the reader counts new packets and notices when the pad leaves" {
         let cancelled = false
         let rate: u32 = 0
         scope {
-            let worker = fork { read_loop(latest, measuring, control)? }
+            let worker = fork { read_loop(latest, measuring, output, control)? }
             opened = wait_until() {
                 pad.send(pad_core.PadState { rx: 1.0 }) ?? ()
                 let now = look(latest)
@@ -44,11 +45,53 @@ test "the reader counts new packets and notices when the pad leaves" {
         }
         let _ = std.sync.Mutex.into_inner(move latest)
         let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
         assert opened
         assert counted >= 190
         assert left
         assert cancelled
         assert rate >= 240
         assert rate <= 260
+    }
+}
+
+@tag("driver") @timeout(ms: 12000)
+test "the virtual pad receives the calibrated stick and is never read as the source" {
+    provide { std.tasks.PoolTasks, pad_io.vigem.Vigem, pad_io.xinput.XInput, pad_io.timer.Timer } {
+        let source = pad_io.vigem.open()?
+        let latest = std.sync.Mutex.new(Snapshot {})
+        let measuring = std.sync.Mutex.new(Measuring {})
+        let output = std.sync.Mutex.new(Output {})
+        let control = Control.new()
+        let ready = false
+        let calibrated = false
+        let apart = false
+        let stopped = false
+        scope {
+            let worker = fork { read_loop(latest, measuring, output, control)? }
+            ready = wait_until() {
+                source.send(pad_core.PadState { lx: 0.5 }) ?? ()
+                look(latest).state.lx > 0.49
+            }
+            output.with { mut o => o.wanted = true }
+            calibrated = wait_until() {
+                if output_status(output) is .On { slot } {
+                    if pad_io.xinput.read(slot, 0) is .Some(s) { std.f32.abs(s.lx - 0.4545) < 0.001 } else { false }
+                } else { false }
+            }
+            apart = if output_status(output) is .On { slot } { look(latest).slot != slot } else { false }
+            output.with { mut o => o.wanted = false }
+            stopped = wait_until() { output_status(output) == OutputStatus.Off }
+            source.close()
+            control.stop()
+            let _ = worker.join()
+        }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        assert ready
+        assert calibrated
+        assert apart
+        assert stopped
     }
 }
