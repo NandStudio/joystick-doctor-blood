@@ -1,0 +1,18 @@
+namespace pad_core
+
+test "versions are compared by number and not by letter" {
+    assert is_newer("v0.10.0", "0.9.9")
+    assert is_newer("1.0", "0.99.99")
+    assert is_newer("0.2.0.1", "0.2")
+    assert !is_newer("0.2", "0.2.0")
+    assert !is_newer("0.2.0", "0.2")
+    assert !is_newer("v0.1.9", "0.2.0")
+    assert parse_version(" V1.2.3-beta+5 ") == .Some([1, 2, 3])
+}
+
+test "what is not a version is never newer" {
+    for text in ["", "v", "latest", "1..2", "1.x", "-1", "99999999999999999999999"] {
+        assert parse_version(text) is .None
+        assert !is_newer(text, "0.0.1")
+    }
+}

@@ -1,0 +1,26 @@
+namespace pad_core
+
+/// The numbers of a version such as `v0.10.0` or `1.2.3-beta+5`. Nothing when it is not one.
+pub fn parse_version(text: str) -> Option<Vec<u64>> {
+    let t = text.trim().clone()
+    if t.starts_with("v") || t.starts_with("V") { t = t[1..t.len()].clone() }
+    for mark in ["-", "+"] { t = t[0..t.find(mark) ?? t.len()].clone() }
+    let out: Vec<u64> = []
+    for piece in t.split(".") {
+        for i in 0..piece.len() { if piece.byte(i) < 48 || piece.byte(i) > 57 { return .None } }
+        let n: Option<u64> = try std.num.parse_u64(piece)
+        if n is .Some(n) { out.push(n) } else { return .None }
+    }
+    .Some(out)
+}
+
+/// Version `remote` comes after version `local`. False when either is not a version.
+pub fn is_newer(remote: str, local: str) -> bool {
+    let .Some(a) = parse_version(remote) else { return false }
+    let .Some(b) = parse_version(local) else { return false }
+    for i in 0..std.num.max(a.len(), b.len()) {
+        let (x, y) = (if i < a.len() { a[i] } else { 0 }, if i < b.len() { b[i] } else { 0 })
+        if x != y { return x > y }
+    }
+    false
+}
