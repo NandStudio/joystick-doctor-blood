@@ -695,6 +695,9 @@ test "the log tells once each thing that happens" {
         output.with { mut o => o.status = .PadLost }
         for _ in 0..3 { a.update(.Tick, latest, measuring, output, found, setup, mut cmds) }
         let full = sees(a)
+        assert a.thanking && full.contains("Support the project")
+        a.update(.Thanks { msg: .Never }, latest, measuring, output, found, setup, mut cmds)
+        assert !a.thanking && a.prefs.thanks_hidden
         let rows = a.log.rows.len()
         a.update(.Log { msg: .Clear }, latest, measuring, output, found, setup, mut cmds)
         let _ = std.sync.Mutex.into_inner(move latest)

@@ -1,12 +1,12 @@
 namespace pad_io.links
 
 /// The pages this app can open. There is no way to open any other.
-@derive(Copy, Eq, Show) pub enum Link { ViGEmBus, HidHide, DsHidMini, Hidapi, Blood, Python, License }
+@derive(Copy, Eq, Show) pub enum Link { ViGEmBus, HidHide, DsHidMini, Hidapi, Blood, Python, License, Coffee }
 
 pub fn Link.name(k: Link) -> str {
     match k {
         .ViGEmBus => "ViGEmBus", .HidHide => "HidHide", .DsHidMini => "DsHidMini", .Hidapi => "hidapi", .Blood => "Blood"
-        .Python => "Joystick Doctor", .License => "GPL-3.0"
+        .Python => "Joystick Doctor", .License => "GPL-3.0", .Coffee => "Cafecito"
     }
 }
 
@@ -15,7 +15,7 @@ pub fn Link.url(k: Link) -> str {
         .ViGEmBus => "https://github.com/nefarius/ViGEmBus", .HidHide => "https://github.com/nefarius/HidHide"
         .DsHidMini => "https://github.com/nefarius/DsHidMini", .Hidapi => "https://github.com/libusb/hidapi"
         .Blood => "https://github.com/anomalyco/blood", .Python => "https://github.com/NandStudio/joystick-doctor"
-        .License => "https://www.gnu.org/licenses/gpl-3.0.html"
+        .License => "https://www.gnu.org/licenses/gpl-3.0.html", .Coffee => "https://cafecito.app/lucma"
     }
 }
 

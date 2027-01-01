@@ -12,6 +12,7 @@ priv const MIN_HEIGHT: f32 = 640.0
     System { msg: joystick_doctor.screens.SystemMsg }
     Settings { msg: joystick_doctor.screens.SettingsMsg }
     Log { msg: joystick_doctor.screens.LogMsg }
+    Thanks { msg: joystick_doctor.screens.ThanksMsg }
     About { msg: joystick_doctor.screens.AboutMsg }
     Welcome { msg: joystick_doctor.screens.WelcomeMsg }
 }
@@ -58,6 +59,9 @@ pub struct App {
     /// What the pad being read says of itself, when its button map can be chosen.
     priv descriptor: str = ""
     priv changed_ns: u64 = 0
+    /// Something went well, and the app asks once per session for support.
+    pub thanking: bool = false
+    priv thanked: bool = false
     /// The first start tells which drivers are missing.
     pub welcoming: bool = false
     pub log: joystick_doctor.log.Log = joystick_doctor.log.Log {}
@@ -68,7 +72,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
     let p = joystick_doctor.theme.Palette.of(a.mode)
     if a.welcoming { joystick_doctor.screens.welcome(mut v, p, a.lang, a.system.bus, a.system.hide) { msg => Msg.Welcome { msg } }; return }
     let area = ui.Size {
-        w: v.width() - joystick_doctor.screens.SIDEBAR_WIDTH, h: v.height() - joystick_doctor.screens.STATUS_HEIGHT
+        w: v.width() - joystick_doctor.screens.SIDEBAR_WIDTH, h: v.height() - joystick_doctor.screens.STATUS_HEIGHT - if a.thanking { joystick_doctor.screens.THANKS_HEIGHT } else { 0.0 }
     }
     v.col("window", ui.Box { h: .Fill }) { mut v =>
         v.row("top", ui.Box { h: .Fill }) { mut v =>
@@ -89,6 +93,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                 .Log => joystick_doctor.screens.log(mut v, p, a.lang, a.log.rows) { msg => Msg.Log { msg } }
             }
         }
+        if a.thanking { joystick_doctor.screens.thanks(mut v, p, a.lang) { msg => Msg.Thanks { msg } } }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now, a.notice)
     }
 }
@@ -160,6 +165,12 @@ priv fn App.failed(mut a: App, what: str) needs { pad_io.clock.WallClock, pad_io
     if joystick_doctor.failure.write(a.folder, r) is .Some(path) { a.event(.Info, joystick_doctor.text.tr_value(a.lang, .FailureSaved, path)) }
 }
 
+priv fn App.thank(mut a: App) {
+    if a.prefs.thanks_hidden || a.thanked { return }
+    a.thanking = true
+    a.thanked = true
+}
+
 /// Writes in the log what changed since the last look.
 priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock, pad_io.drivers.Drivers, std.sys.Fs } {
     let (now, s, before, l) = (a.diagnosis.now, a.system, a.told, a.lang)
@@ -190,6 +201,7 @@ priv fn App.tell(mut a: App) needs { pad_io.clock.WallClock, pad_io.drivers.Driv
     if s.hiding != before.hiding && s.hiding is .Failed | .Stuck { a.failed("HidHide did not obey") }
     if s.stage != before.stage && s.stage == .Failed && !silent { a.failed("installation or update") }
     if a.notice != before.notice && a.notice == .Some(.ProfileUnsaved) { a.failed("the profile could not be written") }
+    if s.status != before.status && s.status is .On { .. } { a.thank() }
     a.told = Told { connected: now.connected, status: s.status, hiding: s.hiding, job: s.job, stage: s.stage, notice: a.notice }
 }
 
@@ -266,6 +278,8 @@ priv fn calibrate(
                 a.calibration.finished = true
                 a.profile.summary = shared.guide.summary()
                 a.profile.measured_at = pad_io.clock.now_text()
+                a.event(.Ok, joystick_doctor.text.tr(a.lang, .LogCalibrated))
+                a.thank()
                 a.changed()
                 shared.guide.stop()
             }
@@ -356,6 +370,12 @@ pub fn App.update(
             a.changed()
         }
         .Profiles { msg } => a.manage(msg)
+        .Thanks { msg } => {
+            a.thanking = false
+            if msg != .NotNow { a.prefs.thanks_hidden = true; a.keep_prefs() }
+            if msg == .Support && !pad_io.links.Link.Coffee.open() { a.notice = .Some(.LinkFailed) }
+            cmds.focus(a.at.entry())
+        }
         .About { msg } => match msg { .Open { link } => if !link.open() { a.notice = .Some(.LinkFailed) } }
         .Welcome { msg } => {
             a.welcoming = false

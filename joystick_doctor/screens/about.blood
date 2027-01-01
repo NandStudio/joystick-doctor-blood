@@ -32,6 +32,13 @@ pub fn about<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joys
                 credit(mut v, p, l, .Hidapi, "libusb", .HidapiWhat, send)
                 credit(mut v, p, l, .Blood, "Anomaly", .BloodWhat, send)
             }
+            v.col("support", ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .SupportTitle), v.style(p.strong()))
+                v.text("what", joystick_doctor.text.tr(l, .Thanks), v.style(p.body()))
+                v.row("ways", ui.Box { gap: 8.0 }) { mut v =>
+                    joystick_doctor.widgets.on_card(mut v, p, "open", joystick_doctor.text.tr(l, .Support), send(.Open { link: .Coffee }))
+                }
+            }
             v.col("code", ui.Box { style: v.style(p.card()), gap: 16.0 }) { mut v =>
                 credit(mut v, p, l, .Python, "NandStudio", .PythonWhat, send)
                 credit(mut v, p, l, .License, "GNU", .LicenseWhat, send)

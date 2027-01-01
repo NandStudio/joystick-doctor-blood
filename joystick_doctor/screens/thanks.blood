@@ -1,0 +1,21 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq) pub enum ThanksMsg { Support, NotNow, Never }
+
+pub const THANKS_HEIGHT: f32 = 60.0
+
+/// A strip over the status bar, so it never covers what someone is doing.
+pub fn thanks<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, send: ThanksMsg -> Msg) {
+    let bar = v.style(p.bar(ui.Insets.xy(22.0, 0.0)))
+    v.row("thanks", ui.Box { style: bar, h: .Fixed { pt: THANKS_HEIGHT }, gap: GAP, align: .Center, justify: .SpaceBetween }) { mut v =>
+        v.col("words", ui.Box { w: .Fill }) { mut v =>
+            v.text("words", joystick_doctor.text.tr(l, .Thanks), v.style(p.body()))
+            v.describe_live_polite()
+        }
+        v.row("options", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            joystick_doctor.widgets.on_card(mut v, p, "support", joystick_doctor.text.tr(l, .Support), send(.Support))
+            joystick_doctor.widgets.quiet(mut v, p, "later", joystick_doctor.text.tr(l, .NotNow), send(.NotNow))
+            joystick_doctor.widgets.quiet(mut v, p, "never", joystick_doctor.text.tr(l, .NotAgain), send(.Never))
+        }
+    }
+}
