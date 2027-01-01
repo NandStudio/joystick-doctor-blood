@@ -282,7 +282,9 @@ pub fn run(
         mut a,
         { a, mut sh => {
             sh.window_with(.Main, "Joystick Doctor", window_spec(a.mode))
-            sh.every("live", std.time.millis(16), .Tick)
+            // With nothing connected only the arrival of a pad can change the picture.
+            let beat: i64 = if a.diagnosis.now.connected || a.changed_ns != 0 { 16 } else { 200 }
+            sh.every("live", std.time.millis(beat), .Tick)
         } },
         { _w, a, mut v => draw(a, mut v) },
         { mut a, move msg, mut cmds => a.update(msg, latest, measuring, output, mut cmds) },
