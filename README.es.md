@@ -65,7 +65,7 @@ La versión 0.2.3 de la app de Python frente a la 0.2.0 de esta. Cada celda es l
 | Arranque tras reiniciar | sin medir | sin medir |
 <!-- /results -->
 
-La app de Python lee los mandos de Xbox sin ninguna pausa, y eso ocupa un núcleo entero. Además, Windows la frena a 63 actualizaciones por segundo cuando su ventana está minimizada o tapada por otra. Las dos cosas están corregidas en una rama que aún no está publicada. En una comparación anterior de 3 vueltas, esa rama usó un 9,7 % de un núcleo mostrando un mando y un 14,3 % con el virtual, y mantuvo 240 actualizaciones por segundo minimizada.
+La app de Python lee los mandos de Xbox sin ninguna pausa, y eso ocupa un núcleo entero. Además, Windows la frena a 63 actualizaciones por segundo cuando su ventana está minimizada o tapada por otra. Las dos cosas están corregidas en [una rama](https://github.com/NandStudio/joystick-doctor/tree/fix/calibracion-remap-cpu) que todavía no está en ninguna versión. En una comparación anterior de 3 vueltas, esa rama usó un 9,7 % de un núcleo mostrando un mando y un 14,3 % con el virtual, y mantuvo 240 actualizaciones por segundo minimizada.
 
 Parte de la diferencia de retraso es una elección: con el mando virtual encendido, esta app copia el real 1000 veces por segundo, y la de Python, 250. Puesta a 1000, la app de Python corregida llegó a 645 actualizaciones por segundo, con 2,0 ms de retraso y entre un 23 y un 27 % de un núcleo (2 vueltas).
 

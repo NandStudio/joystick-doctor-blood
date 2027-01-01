@@ -65,7 +65,7 @@ Version 0.2.3 of the Python app against version 0.2.0 of this one. Each cell is 
 | Start after a reboot | not measured | not measured |
 <!-- /results -->
 
-The Python app reads Xbox controllers without a pause, which takes a whole core, and Windows slows it to 63 updates a second when its window is minimised or covered by another. Both are corrected in a branch that is not published yet. In an earlier comparison of 3 runs, that branch used 9.7 % of a core showing a controller and 14.3 % with the virtual one, and kept 240 updates a second minimised.
+The Python app reads Xbox controllers without a pause, which takes a whole core, and Windows slows it to 63 updates a second when its window is minimised or covered by another. Both are corrected in [a branch](https://github.com/NandStudio/joystick-doctor/tree/fix/calibracion-remap-cpu) that is not in a release yet. In an earlier comparison of 3 runs, that branch used 9.7 % of a core showing a controller and 14.3 % with the virtual one, and kept 240 updates a second minimised.
 
 Part of the shorter delay is a choice: with its virtual controller on, this app copies the real one 1000 times a second, and the Python app 250. Set to 1000, the corrected Python app reached 645 updates a second, with 2.0 ms of delay and 23 to 27 % of a core (2 runs).
 
