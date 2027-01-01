@@ -30,6 +30,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+Parts of it come from other projects, such as Zmij, Dragonbox and FDLIBM. [BLOOD-NOTICES.md](BLOOD-NOTICES.md) is the full list that Blood 0.0.30 publishes.
+
 Its Unicode tables are data from Unicode, Inc.:
 
 ```text

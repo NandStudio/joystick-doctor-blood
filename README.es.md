@@ -9,7 +9,7 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 ## Qué hace
 
 - Muestra en vivo los sticks, los gatillos y los botones, leídos 250 veces por segundo.
-- Diagnostica un mando en 12 segundos: deriva, recorrido y lo redondo que es el giro de los sticks.
+- Diagnostica un mando en 12 segundos: deriva, hasta dónde llegan los sticks y el recorrido de los gatillos.
 - Mide sus límites reales en cinco pasos guiados.
 - Ajusta la zona muerta y la curva de respuesta de cada stick y gatillo.
 - Sustituye combinaciones de botones por otros botones.
@@ -25,6 +25,7 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 - Lee mandos de Xbox y otros que usan XInput. Los de PlayStation, Switch y genéricos que admite la app de Python aún no están portados.
 - No oculta el mando real, así que algunos juegos ven dos.
+- Con varios mandos conectados lee el primero que da Windows, y aún no se puede elegir otro.
 - Dos mandos del mismo modelo comparten perfil.
 - Hasta ahora se ha probado con un mando virtual, no con uno real.
 
@@ -81,4 +82,4 @@ $env:BLOOD_JOBS = 1; blood test --tag driver
 
 ## Licencia
 
-[GPL-3.0](LICENSE). El código y las fuentes de terceros están en [THIRD-PARTY.md](THIRD-PARTY.md).
+[GPL-3.0](LICENSE). El código y las fuentes de terceros están en [THIRD-PARTY.md](THIRD-PARTY.md) y [BLOOD-NOTICES.md](BLOOD-NOTICES.md).

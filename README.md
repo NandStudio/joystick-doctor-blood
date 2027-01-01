@@ -9,7 +9,7 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 ## What it does
 
 - Shows the sticks, triggers and buttons live, read 250 times a second.
-- Diagnoses a controller in 12 seconds: drift, range and how round the sticks turn.
+- Diagnoses a controller in 12 seconds: drift, how far the sticks reach and how far the triggers go.
 - Measures its real limits in five guided steps.
 - Adjusts dead zone and response curve for each stick and trigger.
 - Replaces button combinations with other buttons.
@@ -25,6 +25,7 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 
 - It reads Xbox controllers and others that use XInput. The PlayStation, Switch and generic ones that the Python app supports are not ported yet.
 - It does not hide the real controller, so some games see two.
+- With several controllers connected it reads the first one Windows lists, and you cannot choose another yet.
 - Two controllers of the same model share a profile.
 - So far it has been tested with a virtual controller, not with a real one.
 
@@ -81,4 +82,4 @@ $env:BLOOD_JOBS = 1; blood test --tag driver
 
 ## License
 
-[GPL-3.0](LICENSE). The code and fonts of others are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+[GPL-3.0](LICENSE). The code and fonts of others are listed in [THIRD-PARTY.md](THIRD-PARTY.md) and [BLOOD-NOTICES.md](BLOOD-NOTICES.md).
