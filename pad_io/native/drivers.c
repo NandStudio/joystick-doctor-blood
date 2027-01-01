@@ -21,3 +21,14 @@ uint32_t jd_driver_page(uint32_t which) {
     if (which > 1) return 0;
     return (INT_PTR)ShellExecuteW(NULL, L"open", PAGES[which], NULL, NULL, SW_SHOWNORMAL) > 32;
 }
+
+// Shows a folder in the Explorer. `path` is UTF-8 without an end mark.
+uint32_t jd_open_folder(const uint8_t *path, size_t len) {
+    wchar_t wide[MAX_PATH + 1];
+    int n = len && len < MAX_PATH ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)path, (int)len, wide, MAX_PATH) : 0;
+    if (n == 0) return 0;
+    wide[n] = 0;
+    DWORD kind = GetFileAttributesW(wide);
+    if (kind == INVALID_FILE_ATTRIBUTES || !(kind & FILE_ATTRIBUTE_DIRECTORY)) return 0;
+    return (INT_PTR)ShellExecuteW(NULL, L"explore", wide, NULL, NULL, SW_SHOWNORMAL) > 32;
+}

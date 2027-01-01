@@ -3,21 +3,21 @@ namespace joystick_doctor.screens
 pub const SIDEBAR_WIDTH: f32 = 218.0
 pub const STATUS_HEIGHT: f32 = 34.0
 
-@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Calibration, Curves, Remap, Profiles, System }
+@derive(Copy, Eq, Show) pub enum Screen { Diagnosis, Calibration, Curves, Remap, Profiles, System, Settings }
 
-pub const SCREENS: [Screen; 6] = [.Diagnosis, .Calibration, .Curves, .Remap, .Profiles, .System]
+pub const SCREENS: [Screen; 7] = [.Diagnosis, .Calibration, .Curves, .Remap, .Profiles, .System, .Settings]
 
 pub fn Screen.key(s: Screen) -> str {
     match s {
         .Diagnosis => "diagnosis", .Calibration => "calibration", .Curves => "curves"
-        .Remap => "remap", .Profiles => "profiles", .System => "system"
+        .Remap => "remap", .Profiles => "profiles", .System => "system", .Settings => "settings"
     }
 }
 
 pub fn Screen.name(s: Screen, l: joystick_doctor.text.Lang) -> str {
     joystick_doctor.text.tr(l, match s {
         .Diagnosis => .Diagnosis, .Calibration => .Calibration, .Curves => .Curves
-        .Remap => .Remap, .Profiles => .Profile, .System => .System
+        .Remap => .Remap, .Profiles => .Profile, .System => .System, .Settings => .Settings
     })
 }
 

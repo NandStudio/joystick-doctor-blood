@@ -1,0 +1,26 @@
+namespace joystick_doctor.prefs
+
+test "an unknown value falls back to its default and the rest stays" {
+    let p = decode("{\"language\":\"klingon\",\"theme\":\"dark\"}")
+    assert p == Prefs { language: .System, theme: .Dark }
+    assert decode("{\"theme\":7}") == Prefs {}
+    assert decode("") == Prefs {}
+    for language in [Language.System, .En, .Es] {
+        for theme in [joystick_doctor.theme.Mode.Light, .Dark, .Contrast] {
+            assert decode(encode(Prefs { language, theme })) == Prefs { language, theme }
+        }
+    }
+}
+
+test "the settings of the Python app are taken once" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("old")?
+        let before = "{\"language\":\"es\",\"theme\":\"contrast\",\"debug\":false}"
+        std.sys.Fs.write_atomic("old\\settings.json", std.bytes.of_str(before))?
+        assert load("new", "old") == Prefs { language: .Es, theme: .Contrast }
+        save("new", Prefs { language: .En })?
+        assert load("new", "old") == Prefs { language: .En }
+        assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("old\\settings.json"))? == before
+        assert load("", "") == Prefs {}
+    }
+}

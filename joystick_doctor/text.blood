@@ -25,10 +25,11 @@ pub enum Key {
     NoSource, NoDest, Up, Down, Left, Right,
     ProfileDamaged, ProfileUnread, ProfileUnsaved,
     ProfileImported,
-    Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone
+    Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
+    Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed
 }
 
-pub const KEYS: [Key; 137] = [
+pub const KEYS: [Key; 149] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -50,7 +51,8 @@ pub const KEYS: [Key; 137] = [
     .NoSource, .NoDest, .Up, .Down, .Left, .Right,
     .ProfileDamaged, .ProfileUnread, .ProfileUnsaved,
     .ProfileImported,
-    .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone
+    .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
+    .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -188,6 +190,18 @@ priv fn both(k: Key) -> (str, str) {
         .FactoryDo => ("Restore", "Restaurar")
         .FactoryKeep => ("Keep my calibration", "Conservar mi calibración")
         .FactoryDone => ("Factory values restored.", "Valores de fábrica restaurados.")
+        .Settings => ("Settings", "Ajustes")
+        .SettingsDetail => ("They apply right away and are remembered.", "Se aplican al momento y se recuerdan.")
+        .Language => ("Language", "Idioma")
+        .LikeWindows => ("Same as Windows", "El de Windows")
+        .Theme => ("Theme", "Tema")
+        .Light => ("Light", "Claro")
+        .Dark => ("Dark", "Oscuro")
+        .Contrast => ("High contrast", "Alto contraste")
+        .Files => ("Profiles and reports", "Perfiles e informes")
+        .OpenFolder => ("Open the folder", "Abrir la carpeta")
+        .SettingsUnsaved => ("The setting applies now but could not be saved.", "El ajuste se aplica ahora, pero no se pudo guardar.")
+        .FolderFailed => ("Windows could not open the folder.", "Windows no pudo abrir la carpeta.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

@@ -10,6 +10,7 @@ priv const MIN_HEIGHT: f32 = 640.0
     Remap { msg: joystick_doctor.screens.RemapMsg }
     Profiles { msg: joystick_doctor.screens.ProfilesMsg }
     System { msg: joystick_doctor.screens.SystemMsg }
+    Settings { msg: joystick_doctor.screens.SettingsMsg }
 }
 
 /// What the window draws. The reader thread never touches it.
@@ -23,6 +24,9 @@ pub struct App {
     pub remap: joystick_doctor.screens.Remap = joystick_doctor.screens.Remap {}
     pub system: joystick_doctor.screens.System = joystick_doctor.screens.System {}
     pub profiles: joystick_doctor.screens.Profiles = joystick_doctor.screens.Profiles {}
+    pub prefs: joystick_doctor.prefs.Prefs = joystick_doctor.prefs.Prefs {}
+    /// The language Windows is shown in.
+    pub windows: joystick_doctor.text.Lang = .En
     /// Where profiles are kept. Empty when there is nowhere to keep them.
     pub folder: str = ""
     /// Where the Python app keeps its own. Never written to.
@@ -53,6 +57,7 @@ pub fn draw(a: App, mut v: ui.View<Msg>) {
                     mut v, p, a.lang, a.profiles, a.profile, a.remap.rules.len(), a.diagnosis.now
                 ) { msg => Msg.Profiles { msg } }
                 .System => joystick_doctor.screens.system(mut v, p, a.lang, a.system, a.diagnosis.now) { msg => Msg.System { msg } }
+                .Settings => joystick_doctor.screens.settings(mut v, p, a.lang, a.prefs) { msg => Msg.Settings { msg } }
             }
         }
         joystick_doctor.screens.status_bar(mut v, p, a.lang, a.diagnosis.now, a.notice)
@@ -153,6 +158,30 @@ priv fn calibrate(
     }
 }
 
+/// The app as it was left: language, theme and where its files are.
+pub fn App.open(windows: joystick_doctor.text.Lang, folder: str, old_folder: str) -> App needs { std.sys.Fs } {
+    let prefs = joystick_doctor.prefs.load(folder, old_folder)
+    App {
+        lang: prefs.language.resolve(windows), mode: prefs.theme, windows, prefs
+        folder: folder.clone(), old_folder: old_folder.clone()
+    }
+}
+
+pub fn App.set(mut a: App, m: joystick_doctor.screens.SettingsMsg) needs { std.sys.Fs, pad_io.drivers.Drivers } {
+    a.notice = .None
+    match m {
+        .Language { to } => a.prefs.language = to
+        .Theme { to } => a.prefs.theme = to
+        .OpenFolder => {
+            if !pad_io.drivers.open_folder(a.folder) { a.notice = .Some(.FolderFailed) }
+            return
+        }
+    }
+    a.lang = a.prefs.language.resolve(a.windows)
+    a.mode = a.prefs.theme
+    try { joystick_doctor.prefs.save(a.folder, a.prefs)? } catch { std.sys.IoError { .. } => a.notice = .Some(.SettingsUnsaved) }
+}
+
 pub fn App.manage(mut a: App, m: joystick_doctor.screens.ProfilesMsg) needs { std.sys.Fs } {
     a.profiles.asking = m == joystick_doctor.screens.ProfilesMsg.Ask
     match m {
@@ -194,6 +223,7 @@ pub fn App.update(
             a.changed()
         }
         .Profiles { msg } => a.manage(msg)
+        .Settings { msg } => a.set(msg)
         .System { msg } => match msg {
             .Turn { on } => {
                 output.with { mut o => { o.wanted = on; if on { o.status = .Off } } }
@@ -225,10 +255,10 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 /// Shows the window until it is closed. Returns false when Windows could not open it.
 pub fn run(
     latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
-    output: std.sync.Mutex<joystick_doctor.session.Output>,
-    lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str
+    output: std.sync.Mutex<joystick_doctor.session.Output>, windows: joystick_doctor.text.Lang
+    fonts: Option<str>, folder: str, old_folder: str
 ) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
-    let a = App { lang, folder: folder.clone(), old_folder: old_folder.clone() }
+    let a = App.open(windows, folder, old_folder)
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
     if fonts is .Some(folder) {

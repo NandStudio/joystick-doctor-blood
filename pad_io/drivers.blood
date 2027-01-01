@@ -3,7 +3,11 @@ namespace pad_io.drivers
 pub shareable extern service Drivers {
     fn present(which: u32) -> u32 = "jd_driver_present"
     fn page(which: u32) -> u32 = "jd_driver_page"
+    fn folder(path: [u8]) -> u32 = "jd_open_folder"
 }
+
+/// Shows a folder in the Explorer. Returns false when it is not there.
+pub fn open_folder(path: str) -> bool needs { Drivers } { Drivers.folder(std.bytes.of_str(path)) != 0 }
 
 /// The two drivers by Nefarius that the virtual controller relies on.
 @derive(Copy, Eq, Show) pub enum Driver { ViGEmBus, HidHide }

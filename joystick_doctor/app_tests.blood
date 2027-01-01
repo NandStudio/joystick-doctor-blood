@@ -137,7 +137,7 @@ test "a slider moves by one hundredth with the arrows and bends the plotted poin
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     let (x, before) = a.curves.live(a.diagnosis.now.state)
-    for _ in 0..11 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..12 { press(mut w, mut a, mut sh, .Tab) }
     assert focus_ring(mut w, a, mut sh) >= 1.5
     press(mut w, mut a, mut sh, .Right)
     assert pad_core.plain2(a.curves.cal.left.inner) == "0.11"
@@ -155,7 +155,7 @@ test "dragging a slider sets the value under the pointer" {
     let w = ui.Scene.open<Msg>(256, WIDTH, HEIGHT)
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
-    for _ in 0..11 { press(mut w, mut a, mut sh, .Tab) }
+    for _ in 0..12 { press(mut w, mut a, mut sh, .Tab) }
     let .Some(i) = w.slab.shown.find(w.eph.focus) else { assert false; return }
     let r = w.slab.shown.presented[i]
     let y = r.y + r.h * 0.5
@@ -171,7 +171,7 @@ test "the arrows go round the sidebar" {
     let sh = ui.Window.headless(.Light)
     let _ = w.step_with(a, mut sh, ui.OutlineText {}, draw)
     press(mut w, mut a, mut sh, .Tab)
-    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Remap, .Profiles, .System, .Diagnosis] {
+    for s in [joystick_doctor.screens.Screen.Calibration, .Curves, .Remap, .Profiles, .System, .Settings, .Diagnosis] {
         press(mut w, mut a, mut sh, .Down)
         assert a.at == s
     }
@@ -404,5 +404,24 @@ test "restoring asks first and only then forgets the calibration" {
         let after = sees(a)
         assert after.contains("The five steps have not been done yet.")
         assert !after.contains("Export a report")
+    }
+}
+
+test "language and theme change at once and are still there the next time" {
+    provide { std.sys.MemFs, pad_io.drivers.Drivers } {
+        let a = App.open(.Es, "data", "")
+        assert a.lang == joystick_doctor.text.Lang.Es
+        a.at = .Settings
+        a.set(.Language { to: .En })
+        a.set(.Theme { to: .Contrast })
+        assert sees(a).contains("They apply right away")
+        let next = App.open(.Es, "data", "")
+        assert next.lang == joystick_doctor.text.Lang.En
+        assert next.mode == joystick_doctor.theme.Mode.Contrast
+        next.set(.Language { to: .System })
+        assert next.lang == joystick_doctor.text.Lang.Es
+        a.folder = "nowhere that exists"
+        a.set(.OpenFolder)
+        assert a.notice == .Some(joystick_doctor.text.Key.FolderFailed)
     }
 }

@@ -1,0 +1,49 @@
+namespace joystick_doctor.screens
+
+@derive(Copy, Eq)
+pub enum SettingsMsg {
+    Language { to: joystick_doctor.prefs.Language }
+    Theme { to: joystick_doctor.theme.Mode }
+    OpenFolder
+}
+
+pub fn settings<Msg>(
+    mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: joystick_doctor.prefs.Prefs
+    send: SettingsMsg -> Msg
+) {
+    let page = v.style(ui.Style { pad: ui.Insets.all(PAGE_PAD), bg: .Some(p.paper) })
+    v.col("page", ui.Box { style: page, h: .Fill }) { mut v =>
+        v.col("header", ui.Box { h: .Fixed { pt: HEADER_HEIGHT }, gap: 6.0 }) { mut v =>
+            v.text("title", joystick_doctor.text.tr(l, .Settings), v.style(p.title()))
+            v.text("detail", joystick_doctor.text.tr(l, .SettingsDetail), v.style(p.quiet()))
+        }
+        v.scroll("body", ui.Box { h: .Fill, gap: 26.0 }) { mut v =>
+            v.col("language", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Language), v.style(p.strong()))
+                v.row("options", ui.Box { gap: 8.0 }) { mut v =>
+                    joystick_doctor.widgets.choice(
+                        mut v, p, "system", joystick_doctor.text.tr(l, .LikeWindows), now.language == .System, send(.Language { to: .System })
+                    )
+                    joystick_doctor.widgets.choice(mut v, p, "en", "English", now.language == .En, send(.Language { to: .En }))
+                    joystick_doctor.widgets.choice(mut v, p, "es", "Español", now.language == .Es, send(.Language { to: .Es }))
+                }
+            }
+            v.col("theme", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Theme), v.style(p.strong()))
+                v.row("options", ui.Box { gap: 8.0 }) { mut v =>
+                    joystick_doctor.widgets.choice(mut v, p, "light", joystick_doctor.text.tr(l, .Light), now.theme == .Light, send(.Theme { to: .Light }))
+                    joystick_doctor.widgets.choice(mut v, p, "dark", joystick_doctor.text.tr(l, .Dark), now.theme == .Dark, send(.Theme { to: .Dark }))
+                    joystick_doctor.widgets.choice(
+                        mut v, p, "contrast", joystick_doctor.text.tr(l, .Contrast), now.theme == .Contrast, send(.Theme { to: .Contrast })
+                    )
+                }
+            }
+            v.col("files", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("name", joystick_doctor.text.tr(l, .Files), v.style(p.strong()))
+                v.row("options", ui.Box {}) { mut v =>
+                    joystick_doctor.widgets.quiet(mut v, p, "open", joystick_doctor.text.tr(l, .OpenFolder), send(.OpenFolder))
+                }
+            }
+        }
+    }
+}
