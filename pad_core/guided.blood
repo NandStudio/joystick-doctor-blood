@@ -1,0 +1,186 @@
+namespace pad_core
+
+@derive(Copy, Eq, Show) pub enum GuideStep { Rest, Left, Right, Triggers, Buttons }
+
+pub const GUIDE_STEPS: [GuideStep; 5] = [.Rest, .Left, .Right, .Triggers, .Buttons]
+
+@derive(Copy, Eq, Show) pub enum Advance { Ok, Stay, Done }
+@derive(Copy, Eq, Show) pub enum GuidePhase { Empty, Measuring, Ready, Problem }
+
+/// Why a step cannot be left yet.
+@derive(Copy, Eq, Show) pub enum GuideProblem { Moving, LeftShort, RightShort, LtShort, RtShort, BothShort }
+
+/// What a finished step measured.
+@derive(Copy, Eq, Show)
+pub enum GuideReading {
+    Nothing
+    Rest { x: f32, y: f32, drift: f32 }
+    Circle { peak: f32 }
+    Triggers { lt: f32, rt: f32 }
+    /// The buttons that never answered, as bits.
+    Buttons { missing: u32 }
+}
+
+/// How far one stick went, and through which quarters of its circle.
+@derive(Copy) priv struct Lap { peak: f64 = 0.0, quarters: u32 = 0 }
+
+priv fn Lap.feed(mut l: Lap, x: f64, y: f64) {
+    let reach = std.f64.hypot(x, y)
+    l.peak = std.f64.max(l.peak, reach)
+    if reach < 0.55 { return }
+    l.quarters |= 1u32 << ((if x >= 0.0 { 1u32 } else { 0u32 }) + (if y >= 0.0 { 2u32 } else { 0u32 }))
+}
+
+priv fn Lap.full(l: Lap) -> bool { l.peak >= 0.85 && l.quarters == 15 }
+
+/// Five measurements that find the real limits of a controller.
+pub struct Guide {
+    pub active: bool = false
+    pub step: GuideStep = .Rest
+    pub problem: Option<GuideProblem> = .None
+    priv fed: bool = false
+    priv rest: Vec<PadState> = []
+    priv left: Lap = Lap {}
+    priv right: Lap = Lap {}
+    priv lt: f32 = 0.0
+    priv rt: f32 = 0.0
+    priv seen: u32 = 0
+}
+
+priv const QUIET_WINDOW_NS: u64 = 3000000000
+priv const QUIET_MIN_NS: u64 = 2900000000
+priv const REST_LIMIT: u64 = 4096
+
+pub fn Guide.new() -> Guide { Guide {} }
+
+pub fn Guide.start(mut g: Guide) { g = Guide { active: true } }
+
+pub fn Guide.stop(mut g: Guide) { g = Guide {} }
+
+pub fn Guide.feed(mut g: Guide, s: PadState) {
+    if !g.active { return }
+    g.fed = true
+    match g.step {
+        .Rest => {
+            if g.rest.len() >= REST_LIMIT { g.rest = recent(g.rest) }
+            g.rest.push(s)
+        }
+        .Left => g.left.feed(s.lx.to_f64(), s.ly.to_f64())
+        .Right => g.right.feed(s.rx.to_f64(), s.ry.to_f64())
+        .Triggers => {
+            g.lt = std.f32.max(g.lt, s.lt)
+            g.rt = std.f32.max(g.rt, s.rt)
+        }
+        .Buttons => for b in BUTTONS { if s.pressed(b) { g.seen |= b.bit() } }
+    }
+}
+
+priv fn recent(samples: [PadState]) -> Vec<PadState> {
+    let out: Vec<PadState> = []
+    if samples.len() == 0 { return out }
+    let end = samples[samples.len() - 1].at_ns
+    for s in samples { if s.at_ns + QUIET_WINDOW_NS >= end { out.push(s) } }
+    out
+}
+
+priv fn still(samples: [PadState], part: Part) -> bool {
+    let (mx, my, _) = steadiness(samples, part)
+    for s in samples {
+        let (x, y) = part.stick(s)
+        if std.f64.hypot(x - mx, y - my) > 0.12 { return false }
+    }
+    true
+}
+
+/// The last three seconds, if nothing moved in them.
+priv fn Guide.quiet(g: Guide) -> Vec<PadState> {
+    let w = recent(g.rest)
+    if w.len() < 2 || w[w.len() - 1].at_ns - w[0].at_ns < QUIET_MIN_NS { return [] }
+    if !still(w, .LeftStick) || !still(w, .RightStick) { return [] }
+    if trigger_peak(w, .LeftTrigger).to_f64() > 0.2 || trigger_peak(w, .RightTrigger).to_f64() > 0.2 { return [] }
+    w
+}
+
+priv fn Guide.missing_part(g: Guide) -> Option<GuideProblem> {
+    match g.step {
+        .Rest => if g.quiet().len() == 0 { .Some(.Moving) } else { .None }
+        .Left => if g.left.full() { .None } else { .Some(.LeftShort) }
+        .Right => if g.right.full() { .None } else { .Some(.RightShort) }
+        .Triggers => {
+            let lt_short = g.lt.to_f64() < 0.9
+            let rt_short = g.rt.to_f64() < 0.9
+            if lt_short && rt_short { .Some(.BothShort) } else if lt_short { .Some(.LtShort) } else if rt_short { .Some(.RtShort) } else { .None }
+        }
+        .Buttons => .None
+    }
+}
+
+pub fn Guide.advance(mut g: Guide) -> Advance {
+    g.problem = g.missing_part()
+    if g.problem is .Some(_) { return .Stay }
+    if g.step == .Buttons { return .Done }
+    g.step = match g.step { .Rest => .Left, .Left => .Right, .Right => .Triggers, _ => .Buttons }
+    g.fed = false
+    .Ok
+}
+
+pub fn Guide.back(mut g: Guide) {
+    if g.step == .Rest { return }
+    g.step = match g.step { .Buttons => .Triggers, .Triggers => .Right, .Right => .Left, _ => .Rest }
+    g.problem = .None
+    g.fed = false
+    g.seen = 0
+    if g.step == .Buttons { return }
+    g.lt = 0.0
+    g.rt = 0.0
+    if g.step == .Triggers { return }
+    g.right = Lap {}
+    if g.step == .Right { return }
+    g.left = Lap {}
+    if g.step == .Rest { g.rest.clear() }
+}
+
+pub fn Guide.phase(g: Guide) -> GuidePhase {
+    if g.problem is .Some(_) { return .Problem }
+    if !g.fed { return .Empty }
+    if g.missing_part() is .None { .Ready } else { .Measuring }
+}
+
+pub fn Guide.measure(g: Guide) -> GuideReading {
+    if !g.active || !g.fed || g.missing_part() is .Some(_) { return .Nothing }
+    match g.step {
+        .Rest => {
+            let (x, y, drift) = steadiness(g.quiet(), .LeftStick)
+            .Rest { x: x.to_f32(), y: y.to_f32(), drift: drift.to_f32() }
+        }
+        .Left => .Circle { peak: g.left.peak.to_f32() }
+        .Right => .Circle { peak: g.right.peak.to_f32() }
+        .Triggers => .Triggers { lt: g.lt, rt: g.rt }
+        .Buttons => .Buttons { missing: g.doubtful() }
+    }
+}
+
+/// The buttons that never answered, as bits.
+pub fn Guide.doubtful(g: Guide) -> u32 {
+    let missing: u32 = 0
+    for b in BUTTONS { if g.seen & b.bit() == 0 { missing |= b.bit() } }
+    missing
+}
+
+priv fn outer_from(peak: f64, inner: f64) -> f32 { std.f64.max(inner + 0.01, std.f64.min(1.0, peak)).to_f32() }
+
+priv fn measured(c: StickCal, rest: [PadState], part: Part, peak: f64) -> StickCal {
+    let (x, y, noise) = steadiness(rest, part)
+    let inner = std.f64.clamp(noise * 2.5 + 0.02, 0.04, 0.40)
+    StickCal { center_x: x.to_f32(), center_y: y.to_f32(), inner: inner.to_f32(), outer: outer_from(peak, inner), ..c }
+}
+
+/// `base` with the limits that were measured. Curves and inverted axes stay.
+pub fn Guide.apply(g: Guide, base: Calibration) -> Calibration {
+    let rest = g.quiet()
+    Calibration {
+        left: measured(base.left, rest, .LeftStick, g.left.peak), right: measured(base.right, rest, .RightStick, g.right.peak)
+        lt: TriggerCal { outer: outer_from(g.lt.to_f64(), base.lt.inner.to_f64()), ..base.lt }
+        rt: TriggerCal { outer: outer_from(g.rt.to_f64(), base.rt.inner.to_f64()), ..base.rt }
+    }
+}

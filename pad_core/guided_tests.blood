@@ -1,0 +1,80 @@
+namespace pad_core
+
+@derive(std.Json) priv struct GuideRow {
+    samples: Vec<Vec<f64>>, phase: str, line: str, values: Vec<f64>, answer: str, error: str
+}
+@derive(std.Json) priv struct GuideCase { steps: Vec<GuideRow>, doubtful: Vec<u64>, cal: CalRow }
+
+priv fn python_line(r: GuideReading) -> (str, Vec<f32>) {
+    match r {
+        .Nothing => ("", [])
+        .Rest { x, y, drift } => ("rest_line", [x, y, drift])
+        .Circle { peak } => ("circle_line", [peak])
+        .Triggers { lt, rt } => ("trigger_line", [lt, rt])
+        .Buttons { missing } => (if missing == 0 { "doubtful_none" } else { "doubtful_line" }, [])
+    }
+}
+
+priv fn python_problem(p: Option<GuideProblem>) -> str {
+    let .Some(x) = p else { return "" }
+    match x {
+        .Moving => "rest", .LeftShort => "left", .RightShort => "right"
+        .LtShort => "lt", .RtShort => "rt", .BothShort => "both"
+    }
+}
+
+test "the guided calibration agrees with the Python engine" {
+    provide { std.sys.SystemFs } {
+        let cases: Vec<GuideCase> = std.json.decode<Vec<GuideCase>>(pad_core.fixture.read("guided")?)?
+        assert cases.len() == 16
+        for c in cases {
+            let g = Guide.new()
+            g.start()
+            let at_ns: u64 = 0
+            for step in c.steps {
+                for row in step.samples {
+                    at_ns += 125000000
+                    g.feed(PadState { at_ns, ..pad_core.fixture.sample(row) })
+                }
+                let phase = match g.phase() { .Empty => "empty", .Measuring => "measuring", .Ready => "ready", .Problem => "error" }
+                assert phase == step.phase
+                let (line, values) = python_line(g.measure())
+                assert line == step.line
+                assert values.len() == step.values.len()
+                for i in 0..values.len() { assert pad_core.fixture.close(values[i], step.values[i]) }
+                let answer = match g.advance() { .Ok => "ok", .Stay => "stay", .Done => "done" }
+                assert answer == step.answer
+                assert python_problem(g.problem) == step.error
+            }
+            let missing: u32 = 0
+            for i in c.doubtful { missing |= BUTTONS[i].bit() }
+            assert g.doubtful() == missing
+            assert same_cal(g.apply(Calibration {}), c.cal)
+        }
+    }
+}
+
+priv fn same_stick(a: StickCal, b: StickRow) -> bool {
+    pad_core.fixture.close(a.inner, b.inner) && pad_core.fixture.close(a.outer, b.outer)
+        && pad_core.fixture.close(a.center_x, b.center_x) && pad_core.fixture.close(a.center_y, b.center_y)
+}
+
+priv fn same_cal(a: Calibration, b: CalRow) -> bool {
+    same_stick(a.left, b.left) && same_stick(a.right, b.right)
+        && pad_core.fixture.close(a.lt.outer, b.lt.outer) && pad_core.fixture.close(a.rt.outer, b.rt.outer)
+}
+
+test "going back clears the step returned to and the later ones" {
+    let g = Guide.new()
+    g.start()
+    for i in 0..30u64 { g.feed(PadState { at_ns: i * 125000000 }) }
+    assert g.advance() == Advance.Ok
+    for p in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] { g.feed(PadState { lx: p.0, ly: p.1 }) }
+    assert g.phase() == GuidePhase.Ready
+    g.back()
+    assert g.step == GuideStep.Rest
+    assert g.phase() == GuidePhase.Empty
+    for i in 0..30u64 { g.feed(PadState { at_ns: i * 125000000 }) }
+    assert g.advance() == Advance.Ok
+    assert g.phase() == GuidePhase.Empty
+}
