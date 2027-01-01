@@ -1,7 +1,7 @@
 /// Everything that needs C: controllers, the ViGEmBus driver, a precise timer, the built-in fonts, the system language, the local time, the title bar, text smoothing, HID devices, downloads, installers, what they hang from and which drivers are installed.
 Package {
     name: "pad_io"
-    version: "0.1.0"
+    version: "0.2.0"
     caps: []
     test_caps: [.Env, .Fs]
     deps: [Dep { name: "pad_core" }]

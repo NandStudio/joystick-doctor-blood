@@ -1,7 +1,7 @@
 namespace joystick_doctor
 
 test "the banner names the app and its version" {
-    assert banner() == "Joystick Doctor 0.1.0"
+    assert banner() == "Joystick Doctor 0.2.0"
 }
 
 test "an empty list says that nothing is connected" {

@@ -1,2 +1,2 @@
 /// Controller state and the rules applied to it. No host access.
-Package { name: "pad_core", version: "0.1.0", caps: [], test_caps: [.Fs] }
+Package { name: "pad_core", version: "0.2.0", caps: [], test_caps: [.Fs] }

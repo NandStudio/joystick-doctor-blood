@@ -1,7 +1,7 @@
 namespace joystick_doctor
 
 priv const OWN_FOLDER: str = "joystick-doctor-blood"
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.2.0"
 
 pub fn banner() -> str { "Joystick Doctor ${VERSION}" }
 

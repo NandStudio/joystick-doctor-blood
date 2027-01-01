@@ -1,6 +1,6 @@
 Package {
     name: "joystick_doctor"
-    version: "0.1.0"
+    version: "0.2.0"
     entry: "joystick_doctor.main"
     windows: Windows {
         icon: "assets/icon.ico", product: "Joystick Doctor"
