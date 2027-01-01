@@ -18,3 +18,7 @@ test "each failure gets its own file with what is needed to understand it" {
         assert write("", r) is .None
     }
 }
+
+test "letters that change length in lower case do not cut a path in the wrong place" {
+    assert scrub("İİİİ C:\\Users\\Ana\\a İ") == "İİİİ C:\\Users\\user\\a İ"
+}

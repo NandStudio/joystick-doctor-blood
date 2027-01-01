@@ -11,12 +11,20 @@ pub struct Report {
     pub events: str = ""
 }
 
+/// Where a folder of users starts. Lower case is not used on the whole text because some letters change length.
+priv fn users_at(text: str) -> Option<u64> {
+    for i in 0..text.len() {
+        if text.byte(i) == 92 && i + 7 <= text.len() && text.byte(i + 6) == 92 && text[i..i + 7].lower() == "\\users\\" { return .Some(i) }
+    }
+    .None
+}
+
 /// Changes the name of the user in every path, so the file can be sent to someone.
 pub fn scrub(text: str) -> str {
     let out = ""
     let rest = text.clone()
     while true {
-        let at = rest.lower().find("\\users\\") ?? rest.len()
+        let at = users_at(rest) ?? rest.len()
         if at == rest.len() { break }
         let from = at + 7
         // Names with spaces end at the next backslash.
