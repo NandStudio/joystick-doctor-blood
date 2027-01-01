@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap, Install, SetupAsk, SetupYes, SetupFinding, SetupDownloading, SetupChecking, SetupRunning, SetupDone, SetupRestart, SetupCancelled, SetupNoNetwork, SetupNoRelease, SetupNotTrusted, SetupFailed
 }
 
-pub const KEYS: [Key; 162] = [
+pub const KEYS: [Key; 176] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 162] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap, .Install, .SetupAsk, .SetupYes, .SetupFinding, .SetupDownloading, .SetupChecking, .SetupRunning, .SetupDone, .SetupRestart, .SetupCancelled, .SetupNoNetwork, .SetupNoRelease, .SetupNotTrusted, .SetupFailed
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -217,6 +217,20 @@ priv fn both(k: Key) -> (str, str) {
         .ButtonMap => ("Button map", "Mapa de botones")
         .ButtonMapWhat => ("Generic controllers number their buttons in their own way. If the wrong ones light up, try another map.", "Los mandos genéricos numeran sus botones a su manera. Si se encienden los que no son, prueba con otro mapa.")
         .UsualMap => ("Generic", "Genérico")
+        .Install => ("Install {value}", "Instalar {value}")
+        .SetupAsk => ("The latest version is downloaded from github.com/{value}. It only opens if its signature is valid, and Windows asks for your permission first.", "Se descarga la última versión desde github.com/{value}. Solo se abre si su firma es válida, y antes Windows te pide permiso.")
+        .SetupYes => ("Download and install", "Descargar e instalar")
+        .SetupFinding => ("Looking for the latest version.", "Buscando la última versión.")
+        .SetupDownloading => ("Downloading the installer.", "Descargando el instalador.")
+        .SetupChecking => ("Checking the installer.", "Comprobando el instalador.")
+        .SetupRunning => ("Continue in the installer window.", "Continúa en la ventana del instalador.")
+        .SetupDone => ("The installer finished.", "El instalador terminó.")
+        .SetupRestart => ("Installed. Restart Windows to finish.", "Instalado. Reinicia Windows para terminar.")
+        .SetupCancelled => ("The installation was cancelled.", "Se canceló la instalación.")
+        .SetupNoNetwork => ("The download failed. Check your connection and try again.", "No se pudo descargar. Revisa tu conexión y prueba de nuevo.")
+        .SetupNoRelease => ("There is no published version to download.", "No hay ninguna versión publicada para descargar.")
+        .SetupNotTrusted => ("The installer was not opened because Windows does not trust its signature.", "No se abrió el instalador porque Windows no confía en su firma.")
+        .SetupFailed => ("The installation could not be completed.", "No se pudo completar la instalación.")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

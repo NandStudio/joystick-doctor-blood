@@ -105,6 +105,8 @@ pub fn Control.new() -> Control { Control { stopping: std.sync.Atomic.new(false)
 
 pub fn Control.stop(c: Control) { c.stopping.store(true, .Release) }
 
+pub fn Control.stopped(c: Control) -> bool { c.stopping.load(.Acquire) }
+
 pub fn look(latest: std.sync.Mutex<Snapshot>) -> Snapshot { latest.with { mut v => v } }
 
 priv const WATCH_HZ: u32 = 10

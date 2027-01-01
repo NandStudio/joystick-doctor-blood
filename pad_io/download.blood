@@ -21,6 +21,7 @@ pub enum DownloadError {
     Refused { status: u32 }
     TooBig
     TooSlow
+    Stopped
 }
 
 /// A whole download may take this long.
@@ -28,7 +29,10 @@ priv const LIMIT_NS: u64 = 300000000000
 priv const PIECE: u64 = 65536
 
 /// Downloads `url`, which must be https, up to `max_bytes`.
-pub fn get(url: str, max_bytes: u64) -> Vec<u8> needs { Download } fails { DownloadError } {
+pub fn get(url: str, max_bytes: u64) -> Vec<u8> needs { Download } fails { DownloadError } { get_while(url, max_bytes, || true)? }
+
+/// The same, and stops as soon as `wanted` says no.
+pub fn get_while(url: str, max_bytes: u64, wanted: || -> bool) -> Vec<u8> needs { Download } fails { DownloadError } {
     let began = std.perf.now_ns()
     let status: u32 = 0
     let .Some(h) = Download.open(std.bytes.of_str(url), mut status) else {
@@ -40,6 +44,7 @@ pub fn get(url: str, max_bytes: u64) -> Vec<u8> needs { Download } fails { Downl
     let out: Vec<u8> = []
     let piece: Vec<u8> = std.Vec.filled(PIECE, 0u8)
     while true {
+        if !wanted() { fail DownloadError.Stopped }
         let n = Download.read(h, mut piece)
         if n < 0 { fail DownloadError.NoNetwork }
         if n == 0 { break }

@@ -124,7 +124,7 @@ priv fn App.meet(mut a: App, key: pad_core.ProfileKey, output: std.sync.Mutex<jo
 
 priv fn tick(
     mut a: App, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
-    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>
+    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>
 ) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
     a.diagnosis.now = joystick_doctor.session.look(latest)
     found.with { mut f =>
@@ -150,6 +150,7 @@ priv fn tick(
         a.system.status = o.status
         a.system.hiding = o.hiding
     }
+    setup.with { mut s => { a.system.job = s.job; a.system.stage = s.stage } }
     if a.at == .System {
         a.system.bus = pad_io.drivers.Driver.ViGEmBus.installed()
         a.system.hide = pad_io.drivers.Driver.HidHide.installed()
@@ -237,10 +238,10 @@ pub fn App.manage(mut a: App, m: joystick_doctor.screens.ProfilesMsg) needs { st
 pub fn App.update(
     mut a: App, msg: Msg, latest: std.sync.Mutex<joystick_doctor.session.Snapshot>
     measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
-    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, mut cmds: ui.Cmds<Msg>
+    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>, mut cmds: ui.Cmds<Msg>
 ) needs { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
     match msg {
-        .Tick => tick(mut a, latest, measuring, output, found)
+        .Tick => tick(mut a, latest, measuring, output, found, setup)
         .Open { index } => if index < a.pads.devices.len() {
             found.with { mut f => f.wanted = a.pads.devices[index].id() }
         }
@@ -271,6 +272,12 @@ pub fn App.update(
                 a.keep_prefs()
             }
             .Download { driver } => { let _ = driver.open_page() }
+            .Ask { driver } => a.system.asking = .Some(driver)
+            .Cancel => a.system.asking = .None
+            .Install { driver } => {
+                a.system.asking = .None
+                setup.with { mut s => s.ask(.Install { driver }) }
+            }
         }
         .Diagnosis { msg } => match msg {
             .Start => {
@@ -296,7 +303,7 @@ priv fn window_spec(mode: joystick_doctor.theme.Mode) -> ui.app.WindowSpec {
 /// Shows the window until it is closed. Returns false when Windows could not open it.
 pub fn run(
     latest: std.sync.Mutex<joystick_doctor.session.Snapshot>, measuring: std.sync.Mutex<joystick_doctor.session.Measuring>
-    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, windows: joystick_doctor.text.Lang
+    output: std.sync.Mutex<joystick_doctor.session.Output>, found: std.sync.Mutex<joystick_doctor.session.Found>, setup: std.sync.Mutex<joystick_doctor.setup.Setup>, windows: joystick_doctor.text.Lang
     fonts: Option<str>, folder: str, old_folder: str
 ) -> bool needs { ui.WindowHost, pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.Fs } {
     let a = App.open(windows, folder, old_folder)
@@ -316,7 +323,7 @@ pub fn run(
             sh.every("live", std.time.millis(beat), .Tick)
         } },
         { _w, a, mut v => draw(a, mut v) },
-        { mut a, move msg, mut cmds => a.update(msg, latest, measuring, output, found, mut cmds) },
+        { mut a, move msg, mut cmds => a.update(msg, latest, measuring, output, found, setup, mut cmds) },
     ) { }
     a.keep()
     r.open_error_count() == 0

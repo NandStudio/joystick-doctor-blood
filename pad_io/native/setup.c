@@ -7,7 +7,7 @@
 #include <softpub.h>
 #include <wintrust.h>
 
-typedef struct { HANDLE file; wchar_t path[MAX_PATH + 1]; } Held;
+typedef struct { HANDLE file, process; wchar_t path[MAX_PATH + 1]; } Held;
 
 static int wide(const uint8_t *text, size_t len, wchar_t *out, int cap) {
     int n = len && len < (size_t)cap ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)text, (int)len, out, cap - 1) : 0;
@@ -26,7 +26,11 @@ Held *jd_held_open(const uint8_t *path, size_t len) {
     return NULL;
 }
 
-void jd_held_close(Held *h) { CloseHandle(h->file); free(h); }
+void jd_held_close(Held *h) {
+    if (h->process) CloseHandle(h->process);
+    CloseHandle(h->file);
+    free(h);
+}
 
 // Who signed the program, when Windows trusts the signature. Returns the bytes written, 0 when it does not.
 size_t jd_held_signer(Held *h, uint8_t *out, size_t cap) {
@@ -60,8 +64,7 @@ int32_t jd_held_read(Held *h, uint8_t *out, size_t cap) {
 }
 
 // Starts it as administrator, after Windows asks. Returns 0, 1 when the user says no, or 2 when it fails.
-// With `wait` it returns when the program ends.
-uint32_t jd_held_start(Held *h, const uint8_t *args, size_t len, uint32_t wait, uint32_t *exit_code) {
+uint32_t jd_held_start(Held *h, const uint8_t *args, size_t len) {
     wchar_t tail[512], line[MAX_PATH + 32], msiexec[MAX_PATH + 16];
     const wchar_t *dot = wcsrchr(h->path, L'.');
     SHELLEXECUTEINFOW run = {.cbSize = sizeof run, .fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI, .lpVerb = L"runas", .nShow = SW_SHOWNORMAL};
@@ -80,13 +83,18 @@ uint32_t jd_held_start(Held *h, const uint8_t *args, size_t len, uint32_t wait, 
     }
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     BOOL started = ShellExecuteExW(&run);
-    DWORD why = GetLastError(), code = 0;
+    DWORD why = GetLastError();
     CoUninitialize();
     if (!started) return why == ERROR_CANCELLED ? 1 : 2;
-    if (run.hProcess) {
-        if (wait) { WaitForSingleObject(run.hProcess, INFINITE); GetExitCodeProcess(run.hProcess, &code); }
-        CloseHandle(run.hProcess);
-    }
-    *exit_code = code;
+    h->process = run.hProcess;
     return 0;
+}
+
+// Returns 1 and the code it ended with once the started program is over.
+uint32_t jd_held_ended(Held *h, uint32_t *code) {
+    DWORD got = 0;
+    if (h->process && WaitForSingleObject(h->process, 0) == WAIT_TIMEOUT) return 0;
+    if (h->process) GetExitCodeProcess(h->process, &got);
+    *code = got;
+    return 1;
 }

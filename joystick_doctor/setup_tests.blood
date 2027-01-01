@@ -1,0 +1,64 @@
+namespace joystick_doctor.setup
+
+priv const PAGE: str = "{\"tag_name\":\"v1\",\"draft\":false,\"assets\":[{\"name\":\"x.exe\",\"browser_download_url\":\"https://elsewhere.com/x.exe\",\"digest\":null},{\"name\":\"..\\\\y.exe\",\"browser_download_url\":\"https://github.com/nefarius/ViGEmBus/releases/download/v1/y.exe\"},{\"name\":\"notes.txt\",\"browser_download_url\":\"https://github.com/nefarius/ViGEmBus/releases/download/v1/notes.txt\"},{\"name\":\"Bus_1.exe\",\"browser_download_url\":\"https://github.com/nefarius/ViGEmBus/releases/download/v1/Bus_1.exe\"}]}"
+
+priv fn answer(url: str) -> Result<Vec<u8>, pad_io.download.DownloadError> {
+    if url == "https://api.github.com/repos/nefarius/ViGEmBus/releases/latest" { return .Ok(std.bytes.of_str(PAGE)) }
+    if url == "https://github.com/nefarius/ViGEmBus/releases/download/v1/Bus_1.exe" { return .Ok(std.bytes.of_str("program")) }
+    .Err(.Refused { status: 404 })
+}
+
+test "the installer comes from the official release and its file goes away afterwards" {
+    provide { std.sys.MemFs } {
+        let ran: Vec<str> = []
+        let told: Vec<Stage> = []
+        let end = install(.ViGEmBus, "data", { url, _ => answer(url) }, { s => told.push(s) }, { path =>
+            ran.push(path.clone())
+            .Done
+        })
+        assert end == .Done
+        assert ran.len() == 1
+        assert ran[0].starts_with("data\\setup\\") && ran[0].ends_with("\\Bus_1.exe")
+        assert told == [.Downloading, .Checking]
+        assert !std.sys.Fs.exists(ran[0])?
+    }
+}
+
+test "without a release, a network or a folder nothing runs" {
+    provide { std.sys.MemFs } {
+        let ran: u32 = 0
+        assert install(.HidHide, "data", { url, _ => answer(url) }, { _ => () }, { _ => { ran += 1; .Done } }) == .NoRelease
+        assert install(.ViGEmBus, "data", { _, _ => .Err(.NoNetwork) }, { _ => () }, { _ => { ran += 1; .Done } }) == .NoNetwork
+        assert install(.ViGEmBus, "data", { _, _ => .Ok([1, 2]) }, { _ => () }, { _ => { ran += 1; .Done } }) == .Failed
+        assert install(.ViGEmBus, "", { url, _ => answer(url) }, { _ => () }, { _ => { ran += 1; .Done } }) == .Failed
+        assert ran == 0
+    }
+}
+
+test "a file that the company did not sign is never started" {
+    provide { pad_io.setup.Setup, std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.test.TempDir.new()?
+        defer dir.close_quiet()
+        let path = dir.join("plain.exe")?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str("not a program"))?
+        let told: u32 = 0
+        assert run_signed(path, SIGNER, { _ => told += 1 }, || true, || ()) == .NotTrusted
+        assert run_signed("$path.none", SIGNER, { _ => told += 1 }, || true, || ()) == .Failed
+        assert told == 0
+    }
+}
+
+test "an installer that asks for a restart or is closed is told apart" {
+    assert ending(0) == .Done
+    assert ending(3010) == .Restart
+    assert ending(1602) == .Cancelled
+    assert ending(5) == .Failed
+}
+
+test "one job at a time" {
+    let s = Setup {}
+    s.ask(.Install { driver: .HidHide })
+    s.stage = .Running
+    s.ask(.Install { driver: .ViGEmBus })
+    assert s.job == (Job.Install { driver: .HidHide })
+}

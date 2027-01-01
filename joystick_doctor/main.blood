@@ -43,23 +43,27 @@ priv fn font_folder() -> Option<str> needs { std.sys.Env, std.sys.Fs, pad_io.fon
     } catch { std.sys.IoError { .. } => .None }
 }
 
-priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str, hider: joystick_doctor.hidhide.Hider) -> bool needs { std.tasks.Tasks, std.sys.Fs, std.sys.Process, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, ui.WindowHost } {
+priv fn open_window(lang: joystick_doctor.text.Lang, fonts: Option<str>, folder: str, old_folder: str, hider: joystick_doctor.hidhide.Hider) -> bool needs { std.tasks.Tasks, std.sys.Fs, std.sys.Process, pad_io.clock.WallClock, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.download.Download, pad_io.setup.Setup, ui.WindowHost } {
     let latest = std.sync.Mutex.new(joystick_doctor.session.Snapshot {})
     let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
     let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
     let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
+    let setup = std.sync.Mutex.new(joystick_doctor.setup.Setup {})
     let control = joystick_doctor.session.Control.new()
     let opened = false
     scope {
         let reader = fork { joystick_doctor.session.read_loop(latest, measuring, output, found, control, hider)? }
-        opened = joystick_doctor.app.run(latest, measuring, output, found, lang, fonts, folder, old_folder)
+        let installer = fork { joystick_doctor.setup.setup_loop(setup, folder, control)? }
+        opened = joystick_doctor.app.run(latest, measuring, output, found, setup, lang, fonts, folder, old_folder)
         control.stop()
         let _ = reader.join()
+        let _ = installer.join()
     }
     let _ = std.sync.Mutex.into_inner(move latest)
     let _ = std.sync.Mutex.into_inner(move measuring)
     let _ = std.sync.Mutex.into_inner(move output)
     let _ = std.sync.Mutex.into_inner(move found)
+    let _ = std.sync.Mutex.into_inner(move setup)
     opened
 }
 
@@ -70,7 +74,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError
         std.sys.Stdio.write_out("${banner()}\n")?
         return 0
     }
-    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, std.sys.SystemProcess, ui.WindowHost } {
+    provide { std.tasks.PoolTasks, pad_io.xinput.XInput, pad_io.hid.Hid, pad_io.devnode.Devnode, pad_io.timer.Timer, pad_io.vigem.Vigem, pad_io.drivers.Drivers, pad_io.download.Download, pad_io.setup.Setup, pad_io.clock.WallClock, pad_io.fonts.Fonts, pad_io.language.Language, pad_io.smoothing.Smoothing, std.sys.SystemFs, std.sys.SystemProcess, ui.WindowHost } {
         if first == "--list" {
             list_pads()?
             return 0

@@ -1,0 +1,147 @@
+namespace joystick_doctor.setup
+
+@derive(Copy, Eq)
+pub enum Job { None, Install { driver: pad_io.drivers.Driver } }
+
+@derive(Copy, Eq, Show)
+pub enum Stage {
+    Idle, Finding, Downloading, Checking
+    /// Windows asks for permission, or the installer is open.
+    Running
+    Done
+    /// Installed, but Windows has to restart.
+    Restart
+    Cancelled, NoNetwork, NoRelease, NotTrusted, Failed
+}
+
+pub fn Stage.busy(s: Stage) -> bool { s is .Finding | .Downloading | .Checking | .Running }
+
+/// What the window asked to install and how it goes.
+pub struct Setup { pub job: Job = .None, pub stage: Stage = .Idle, asked: bool = false }
+
+/// Takes a job, unless another one is going.
+pub fn Setup.ask(mut s: Setup, job: Job) {
+    if s.stage.busy() { return }
+    s.job = job
+    s.stage = .Finding
+    s.asked = true
+}
+
+@derive(std.Json) pub struct Asset { pub name: str = "", pub browser_download_url: str = "", pub digest: Option<str> = .None }
+@derive(std.Json) pub struct Release { pub tag_name: str = "", pub assets: Vec<Asset> = [] }
+
+priv const MOST_JSON: u64 = 1048576
+priv const MOST_INSTALLER: u64 = 268435456
+
+/// The company that signs the drivers, as its certificate says.
+priv const SIGNER: str = "Nefarius Software Solutions e.U."
+
+/// A name that cannot lead to another folder.
+priv fn plain_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 120 || name.starts_with(".") { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let letter = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+        if !letter && c != 45 && c != 46 && c != 95 { return false }
+    }
+    true
+}
+
+/// The installer in a release: the first one with this ending that the repository itself serves.
+pub fn Release.installer(r: Release, repo: str, end: str) -> Option<Asset> {
+    for a in r.assets {
+        let own = a.browser_download_url.starts_with("https://github.com/$repo/releases/download/")
+        if own && plain_name(a.name) && a.name.lower().ends_with(end) { return .Some(a.clone()) }
+    }
+    .None
+}
+
+/// How a download went wrong, as the window tells it.
+pub fn blame(e: pad_io.download.DownloadError) -> Stage {
+    match e { .Refused { .. } => .NoRelease, .NotTrusted => .NotTrusted, .NoNetwork | .TooSlow => .NoNetwork, .Stopped => .Cancelled, .BadAddress | .TooBig => .Failed }
+}
+
+/// The latest release of a repository, or how asking for it went wrong.
+pub fn latest(repo: str, get: (str, u64) -> Result<Vec<u8>, pad_io.download.DownloadError>) -> Result<Release, Stage> {
+    match get("https://api.github.com/repos/$repo/releases/latest", MOST_JSON) {
+        .Err(e) => .Err(blame(e))
+        .Ok(bytes) => try { .Ok(std.json.decode<Release>(std.text.from_utf8_lossy(bytes))?) } catch { _ => .Err(.Failed) }
+    }
+}
+
+/// Writes an installer where only this user can, in a folder that did not exist.
+priv fn store(folder: str, name: str, bytes: [u8]) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let own = "$folder\\setup\\${std.perf.now_ns()}"
+    std.sys.Fs.make_dir_all("$folder\\setup")?
+    std.sys.Fs.create_dir(own)?
+    std.sys.Fs.write_atomic("$own\\$name", bytes)?
+    "$own\\$name"
+}
+
+/// Finds the latest official installer of a driver, downloads it and hands it to `run`.
+pub fn install(
+    d: pad_io.drivers.Driver, folder: str, get: (str, u64) -> Result<Vec<u8>, pad_io.download.DownloadError>, tell: Stage -> (), run: str -> Stage
+) -> Stage needs { std.sys.Fs } {
+    let release = match latest(d.repo(), get) { .Ok(r) => r, .Err(stage) => return stage }
+    let .Some(a) = release.installer(d.repo(), ".exe") else { return .NoRelease }
+    fetch_and_run(a, folder, get, tell, run)
+}
+
+priv fn fetch_and_run(
+    a: Asset, folder: str, get: (str, u64) -> Result<Vec<u8>, pad_io.download.DownloadError>, tell: Stage -> (), run: str -> Stage
+) -> Stage needs { std.sys.Fs } {
+    tell(.Downloading)
+    let bytes = match get(a.browser_download_url, MOST_INSTALLER) { .Ok(b) => b, .Err(e) => return blame(e) }
+    tell(.Checking)
+    if folder.is_empty() { return .Failed }
+    let path = try { store(folder, a.name, bytes)? } catch { std.sys.IoError { .. } => return .Failed }
+    let end = run(path)
+    std.sys.Fs.remove_tree("$folder\\setup") ?? ()
+    end
+}
+
+/// What the code of a finished installer means.
+pub fn ending(code: u32) -> Stage { match code { 0 => .Done, 3010 | 1641 => .Restart, 1602 | 1223 => .Cancelled, _ => .Failed } }
+
+/// Starts an installer only if the expected company signed it, and waits for it.
+pub fn run_signed(path: str, signer: str, tell: Stage -> (), wanted: || -> bool, pause: || -> ()) -> Stage needs { pad_io.setup.Setup } {
+    let .Some(h) = pad_io.setup.hold(path) else { return .Failed }
+    defer h.close()
+    if h.signer() != .Some(signer.clone()) { return .NotTrusted }
+    tell(.Running)
+    match h.start("") { .Cancelled => return .Cancelled, .Failed => return .Failed, .Yes => { } }
+    while wanted() {
+        if h.ended() is .Some(code) { return ending(code) }
+        pause()
+    }
+    .Running
+}
+
+priv fn tell(setup: std.sync.Mutex<Setup>, stage: Stage) { setup.with { mut s => s.stage = stage } }
+
+priv fn fetch(url: str, most: u64, control: joystick_doctor.session.Control) -> Result<Vec<u8>, pad_io.download.DownloadError> needs { pad_io.download.Download } {
+    try pad_io.download.get_while(url, most, || !control.stopped())
+}
+
+priv const LOOKS_HZ: u32 = 5
+
+/// Does what the window asks, one thing at a time, until `Control.stop` is called.
+pub fn setup_loop(setup: std.sync.Mutex<Setup>, folder: str, control: joystick_doctor.session.Control) needs {
+    std.sys.Fs, pad_io.download.Download, pad_io.setup.Setup, pad_io.timer.Timer
+} fails { pad_io.timer.TimerError } {
+    // An installer that outlived the last window may have left its file.
+    if !folder.is_empty() { std.sys.Fs.remove_tree("$folder\\setup") ?? () }
+    let pacer = pad_io.timer.open(LOOKS_HZ)?
+    while !control.stopped() {
+        pacer.wait()
+        let job = setup.with { mut s => if s.asked { s.asked = false; s.job } else { Job.None } }
+        let end: Stage = match job {
+            .None => continue
+            .Install { driver } => install(driver, folder, { url, most => fetch(url, most, control) }, { s => tell(setup, s) }, { path =>
+                run_signed(path, SIGNER, { s => tell(setup, s) }, || !control.stopped(), || pacer.wait())
+            })
+        }
+        tell(setup, end)
+    }
+    pacer.close()
+}

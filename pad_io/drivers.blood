@@ -18,5 +18,8 @@ pub fn Driver.name(d: Driver) -> str { match d { .ViGEmBus => "ViGEmBus", .HidHi
 
 pub fn Driver.installed(d: Driver) -> bool needs { Drivers } { Drivers.present(d.index()) != 0 }
 
+/// Where its official releases are, on GitHub.
+pub fn Driver.repo(d: Driver) -> str { match d { .ViGEmBus => "nefarius/ViGEmBus", .HidHide => "nefarius/HidHide" } }
+
 /// Opens the official download page in the browser. Returns false when Windows refuses.
 pub fn Driver.open_page(d: Driver) -> bool needs { Drivers } { Drivers.page(d.index()) != 0 }

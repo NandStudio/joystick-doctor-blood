@@ -1,6 +1,9 @@
 namespace joystick_doctor.screens
 
-@derive(Copy, Eq) pub enum SystemMsg { Turn { on: bool }, Number { board: pad_core.Board }, Download { driver: pad_io.drivers.Driver } }
+@derive(Copy, Eq) pub enum SystemMsg { Turn { on: bool }, Number { board: pad_core.Board }, Download { driver: pad_io.drivers.Driver }
+    /// Shows what installing a driver does, and only then does it.
+    Ask { driver: pad_io.drivers.Driver }, Install { driver: pad_io.drivers.Driver }, Cancel
+}
 
 /// The drivers and the virtual controller as the window shows them.
 @derive(Copy)
@@ -10,6 +13,9 @@ pub struct System {
     pub wanted: bool = false
     pub status: joystick_doctor.session.OutputStatus = .Off
     pub hiding: joystick_doctor.hidhide.Hiding = .None
+    pub asking: Option<pad_io.drivers.Driver> = .None
+    pub job: joystick_doctor.setup.Job = .None
+    pub stage: joystick_doctor.setup.Stage = .Idle
     /// The button map of a generic pad. Nothing when the one being read needs none.
     pub board: Option<pad_core.Board> = .None
 }
@@ -34,9 +40,19 @@ priv fn hiding_text(s: System) -> joystick_doctor.text.Key {
     }
 }
 
+priv fn stage_text(s: joystick_doctor.setup.Stage) -> Option<joystick_doctor.text.Key> {
+    match s {
+        .Idle => .None
+        .Finding => .Some(.SetupFinding), .Downloading => .Some(.SetupDownloading), .Checking => .Some(.SetupChecking)
+        .Running => .Some(.SetupRunning), .Done => .Some(.SetupDone), .Restart => .Some(.SetupRestart)
+        .Cancelled => .Some(.SetupCancelled), .NoNetwork => .Some(.SetupNoNetwork), .NoRelease => .Some(.SetupNoRelease)
+        .NotTrusted => .Some(.SetupNotTrusted), .Failed => .Some(.SetupFailed)
+    }
+}
+
 priv fn driver_card<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, driver: pad_io.drivers.Driver
-    installed: bool, send: SystemMsg -> Msg
+    installed: bool, s: System, send: SystemMsg -> Msg
 ) {
     v.col(driver.name(), ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
         v.row("head", ui.Box { justify: .SpaceBetween }) { mut v =>
@@ -45,11 +61,29 @@ priv fn driver_card<Msg>(
         }
         let what = joystick_doctor.text.tr(l, if driver == .ViGEmBus { .BusPurpose } else { .HidePurpose })
         v.text("what", what, v.style(p.quiet()))
-        if !installed {
-            v.row("get", ui.Box {}) { mut v =>
-                let label = joystick_doctor.text.tr_value(l, .Download, driver.name())
-                joystick_doctor.widgets.on_card(mut v, p, "page", label, send(.Download { driver }))
+        let mine = s.job == (joystick_doctor.setup.Job.Install { driver })
+        if mine {
+            if stage_text(s.stage) is .Some(k) {
+                v.text("stage", joystick_doctor.text.tr(l, k), v.style(p.body()))
+                v.describe_live_polite()
             }
+        }
+        if installed || (mine && s.stage.busy()) { return }
+        if s.asking == .Some(driver) {
+            v.text("ask", joystick_doctor.text.tr_value(l, .SetupAsk, driver.repo()), v.style(p.body()))
+            v.row("answer", ui.Box { gap: 8.0 }) { mut v =>
+                joystick_doctor.widgets.on_card(mut v, p, "yes", joystick_doctor.text.tr(l, .SetupYes), send(.Install { driver }))
+                joystick_doctor.widgets.on_card(mut v, p, "no", joystick_doctor.text.tr(l, .Cancel), send(.Cancel))
+            }
+            return
+        }
+        v.row("get", ui.Box { gap: 8.0 }) { mut v =>
+            if !s.stage.busy() {
+                let install = joystick_doctor.text.tr_value(l, .Install, driver.name())
+                joystick_doctor.widgets.on_card(mut v, p, "install", install, send(.Ask { driver }))
+            }
+            let label = joystick_doctor.text.tr_value(l, .Download, driver.name())
+            joystick_doctor.widgets.on_card(mut v, p, "page", label, send(.Download { driver }))
         }
     }
 }
@@ -96,8 +130,8 @@ pub fn system<Msg>(
                 }
             }
             if s.board is .Some(board) { board_card(mut v, p, l, board, send) }
-            driver_card(mut v, p, l, .ViGEmBus, s.bus, send)
-            driver_card(mut v, p, l, .HidHide, s.hide, send)
+            driver_card(mut v, p, l, .ViGEmBus, s.bus, s, send)
+            driver_card(mut v, p, l, .HidHide, s.hide, s, send)
         }
     }
 }

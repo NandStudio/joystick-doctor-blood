@@ -8,7 +8,8 @@ pub shareable extern service Setup {
     fn open(path: [u8]) -> Option<Handle> = "jd_held_open"
     fn signer(h: Handle, mut out: [u8]) -> std.ffi.CSize = "jd_held_signer"
     fn read(h: Handle, mut out: [u8]) -> i32 = "jd_held_read"
-    fn start(h: Handle, args: [u8], wait: u32, mut code: u32) -> u32 = "jd_held_start"
+    fn start(h: Handle, args: [u8]) -> u32 = "jd_held_start"
+    fn ended(h: Handle, mut code: u32) -> u32 = "jd_held_ended"
     fn close(h: Handle) = "jd_held_close"
 }
 
@@ -45,17 +46,21 @@ pub fn Held.sha256(h: Held) -> Option<str> needs { Setup } {
 
 @derive(Copy, Eq, Show)
 pub enum Started {
-    /// With the code the program ended with, when it was waited for.
-    Yes { code: u32 }
+    Yes
     /// The user said no to Windows.
     Cancelled
     Failed
 }
 
 /// Starts it as administrator. Windows asks the user first.
-pub fn Held.start(h: Held, args: str, wait: bool) -> Started needs { Setup } {
+pub fn Held.start(h: Held, args: str) -> Started needs { Setup } {
+    match Setup.start(h.raw, std.bytes.of_str(args)) { 0 => .Yes, 1 => .Cancelled, _ => .Failed }
+}
+
+/// The code it ended with, or nothing while it runs.
+pub fn Held.ended(h: Held) -> Option<u32> needs { Setup } {
     let code: u32 = 0
-    match Setup.start(h.raw, std.bytes.of_str(args), if wait { 1 } else { 0 }, mut code) { 0 => .Yes { code }, 1 => .Cancelled, _ => .Failed }
+    if Setup.ended(h.raw, mut code) == 0 { .None } else { .Some(code) }
 }
 
 /// Who signed a program that Windows trusts.
