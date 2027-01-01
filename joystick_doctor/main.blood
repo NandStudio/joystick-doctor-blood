@@ -4,6 +4,24 @@ pub const VERSION: str = "0.1.0"
 
 pub fn banner() -> str { "Joystick Doctor ${VERSION}" }
 
-pub fn main() needs { std.sys.Stdio } {
-    std.sys.Stdio.eprintln(banner())
+/// One line per connected controller.
+pub fn listing(pads: [Option<pad_core.PadState>]) -> str {
+    let out = ""
+    for i in 0..pads.len() {
+        if pads[i] is .Some(s) { out.push("XInput ${i + 1}: ${s.line()}\n") }
+    }
+    if out.is_empty() { "No controller found\n" } else { out }
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() > 0 && args[0] == "--list" {
+        provide { pad_io.xinput.XInput } {
+            let pads: Vec<Option<pad_core.PadState>> = []
+            for slot in 0..pad_io.xinput.SLOTS { pads.push(pad_io.xinput.read(slot, 0)) }
+            std.sys.Stdio.write_out(listing(pads))?
+        }
+        return
+    }
+    std.sys.Stdio.write_out("${banner()}\n")?
 }

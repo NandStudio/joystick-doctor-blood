@@ -1,0 +1,38 @@
+namespace pad_io.xinput
+
+@repr(C) @derive(Copy)
+pub struct RawPad {
+    buttons: u16 = 0
+    lt: u8 = 0
+    rt: u8 = 0
+    lx: i16 = 0
+    ly: i16 = 0
+    rx: i16 = 0
+    ry: i16 = 0
+}
+
+@repr(C) @derive(Copy)
+pub struct RawState { packet: u32 = 0, pad: RawPad = RawPad {} }
+
+pub shareable extern service XInput {
+    fn state(slot: u32, mut out: RawState) -> u32 = "jd_xinput_state"
+}
+
+pub const SLOTS: u32 = 4
+
+/// The pad in `slot`, or `.None` when nothing is connected there.
+pub fn read(slot: u32, at_ns: u64) -> Option<pad_core.PadState> needs { XInput } {
+    let raw = RawState {}
+    if XInput.state(slot, mut raw) != 0 { return .None }
+    let p = raw.pad
+    .Some(pad_core.from_xinput(pad_core.XPacket {
+        buttons: p.buttons, lt: p.lt, rt: p.rt, lx: p.lx, ly: p.ly, rx: p.rx, ry: p.ry
+    }, at_ns))
+}
+
+/// Which of the four slots have a pad.
+pub fn slots() -> [bool; 4] needs { XInput } {
+    let out = [false, false, false, false]
+    for i in 0..SLOTS { out[i.to_u64()] = read(i, 0) is .Some(_) }
+    out
+}

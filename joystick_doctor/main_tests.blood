@@ -3,3 +3,12 @@ namespace joystick_doctor
 test "the banner names the app and its version" {
     assert banner() == "Joystick Doctor 0.1.0"
 }
+
+test "an empty list says that nothing is connected" {
+    assert listing([.None, .None]) == "No controller found\n"
+}
+
+test "the list counts players from one" {
+    let text = listing([.None, .Some(pad_core.PadState {})])
+    assert text.starts_with("XInput 2: LS +0.00,+0.00")
+}

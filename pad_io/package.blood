@@ -1,0 +1,11 @@
+/// Windows access to controllers and to the ViGEmBus driver.
+Package {
+    name: "pad_io"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "pad_core" }]
+    ffi: Ffi {
+        symbols: ["jd_*"]
+        windows: Link { c_sources: ["native/xinput.c"] }
+    }
+}

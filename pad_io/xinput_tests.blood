@@ -1,0 +1,5 @@
+namespace pad_io.xinput
+
+test "a slot that does not exist is empty" {
+    provide { XInput } { assert read(9, 0) is .None }
+}
