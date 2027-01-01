@@ -2,6 +2,8 @@
 # Both run with their own empty user folder, so no profile or setting of this PC is read or changed.
 param(
     [Parameter(Mandatory)][string]$PythonRoot,
+    [string]$PythonExe,
+    [string]$Package,
     [string]$App,
     [string]$Latency,
     [string]$Out,
@@ -10,7 +12,7 @@ param(
     [int]$Changes = 200
 )
 $ErrorActionPreference = 'Stop'
-Add-Type -Namespace Jd -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+Add-Type -Namespace Jd -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
 # Windows PowerShell leaves $PSScriptRoot empty inside param().
 $build = "$PSScriptRoot\..\build"
 if (-not $App) { $App = "$build\joystick-doctor.exe" }
@@ -19,7 +21,8 @@ if (-not $Out) { $Out = "$build\measure.json" }
 $App = (Resolve-Path $App).Path
 $Latency = (Resolve-Path $Latency).Path
 $PythonRoot = (Resolve-Path $PythonRoot).Path
-$released = "$PythonRoot\dist\JoystickDoctor\JoystickDoctor.exe"
+if (-not $PythonExe) { $PythonExe = "$PythonRoot\.venv\Scripts\python.exe" }
+if (-not $Package) { $Package = "$PythonRoot\dist\JoystickDoctor\JoystickDoctor.exe" }
 
 $userHome = Join-Path ([IO.Path]::GetTempPath()) "jd-measure-$PID"
 $env:USERPROFILE = $userHome
@@ -78,7 +81,7 @@ function Send-Key($Window, $Key) {
 
 function Start-Virtual($Name) {
     if ($Name -eq 'python') {
-        return Start-Process "$PythonRoot\.venv\Scripts\python.exe" -ArgumentList "`"$PSScriptRoot\python_virtual.py`"", "`"$PythonRoot`"" -WorkingDirectory $PythonRoot -WindowStyle Hidden -PassThru
+        return Start-Process $PythonExe -ArgumentList "`"$PSScriptRoot\python_virtual.py`"", "`"$PythonRoot`"" -WorkingDirectory $PythonRoot -WindowStyle Hidden -PassThru
     }
     $p = (Start-Timed $App).process
     Start-Sleep -Milliseconds 1200
@@ -99,7 +102,14 @@ function Measure-Shown($Exe) {
     @{ start_ms = $a.ms; idle = $idle; live = $live }
 }
 
-function Measure-Passing($Name) {
+function Hide-Window($Id) {
+    foreach ($one in Get-Tree $Id) {
+        $h = (Get-Process -Id $one).MainWindowHandle
+        if ($h -ne 0) { [void][Jd.Win]::ShowWindow($h, 6) }
+    }
+}
+
+function Measure-Passing($Name, [switch]$Minimised) {
     $info = New-Object Diagnostics.ProcessStartInfo $Latency, "through $Changes"
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
@@ -107,7 +117,10 @@ function Measure-Passing($Name) {
     $result = @{}
     $started = $null
     while ($null -ne ($line = $tool.StandardOutput.ReadLine())) {
-        if ($line -eq 'ready') { $started = Start-Virtual $Name }
+        if ($line -eq 'ready') {
+            $started = Start-Virtual $Name
+            if ($Minimised) { Start-Sleep -Seconds 3; Hide-Window $started.Id }
+        }
         elseif ($line -eq 'moving') { Start-Sleep -Seconds 1; $result.use = Measure-Use $started.Id 5 }
         else { $key, $value = $line -split ' '; $result[$key] = [int]$value }
     }
@@ -118,14 +131,14 @@ function Measure-Passing($Name) {
 }
 
 $names = 'python', 'blood'
-$exe = @{ python = $released; blood = $App }
-$data = @{ python = @{ starts = @(); shown = @(); passing = @() }; blood = @{ starts = @(); shown = @(); passing = @() } }
+$exe = @{ python = $Package; blood = $App }
+$data = @{ python = @{ starts = @(); shown = @(); passing = @(); minimised = @() }; blood = @{ starts = @(); shown = @(); passing = @(); minimised = @() } }
 try {
     for ($i = 0; $i -lt [math]::Max($Runs, $Starts); $i++) {
         $order = if ($i % 2) { $names[1], $names[0] } else { $names }
         foreach ($n in $order) {
             if ($i -lt $Starts) { $a = Start-Timed $exe[$n]; Start-Sleep -Milliseconds 800; Close-App $a.process.Id; $data[$n].starts += $a.ms }
-            if ($i -lt $Runs) { $data[$n].shown += Measure-Shown $exe[$n]; $data[$n].passing += Measure-Passing $n }
+            if ($i -lt $Runs) { $data[$n].shown += Measure-Shown $exe[$n]; $data[$n].passing += Measure-Passing $n; $data[$n].minimised += Measure-Passing $n -Minimised }
         }
         "run $($i + 1) done"
     }
@@ -134,7 +147,7 @@ try {
 }
 
 $size = { param($Path) $f = Get-ChildItem $Path -Recurse -File; @{ files = @($f).Count; mb = [math]::Round(($f | Measure-Object Length -Sum).Sum / 1MB, 1) } }
-$data.python.disk = & $size (Split-Path $released)
+$data.python.disk = & $size (Split-Path $Package)
 $data.blood.disk = & $size $App
 $data.pc = @{
     cpu = (Get-CimInstance Win32_Processor).Name.Trim(); gpu = @((Get-CimInstance Win32_VideoController).Name)
@@ -162,5 +175,9 @@ Show-Row 'CPU with the virtual controller, %' { param($d) $d.passing | ForEach-O
 Show-Row 'Added delay, median, us' { param($d) $d.passing | ForEach-Object { $_.median_us } }
 Show-Row 'Added delay, 95th percentile, us' { param($d) $d.passing | ForEach-Object { $_.p95_us } }
 Show-Row 'Updates per second' { param($d) $d.passing | ForEach-Object { $_.updates_per_second } }
+Show-Row 'CPU minimised with the virtual controller, %' { param($d) $d.minimised | ForEach-Object { $_.use.cpu_percent } }
+Show-Row 'Added delay minimised, median, us' { param($d) $d.minimised | ForEach-Object { $_.median_us } }
+Show-Row 'Added delay minimised, 95th percentile, us' { param($d) $d.minimised | ForEach-Object { $_.p95_us } }
+Show-Row 'Updates per second minimised' { param($d) $d.minimised | ForEach-Object { $_.updates_per_second } }
 Show-Row 'Changes lost' { param($d) $d.passing | ForEach-Object { $_.lost } }
 Show-Row 'Disk, MB' { param($d) $d.disk.mb }
