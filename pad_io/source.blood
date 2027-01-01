@@ -77,6 +77,8 @@ pub struct Source {
     priv heard_ns: u64 = 0
     /// Button 1, button 2 and so on.
     priv names: Vec<pad_core.Button> = []
+    /// What a generic pad says its reports look like, in hexadecimal. Empty when nobody can choose its map.
+    pub descriptor: str = ""
     priv layout: Option<pad_core.HidLayout> = .None
     /// The trigger axis carries both triggers.
     priv shared: bool = false
@@ -157,7 +159,10 @@ pub fn open(d: Device) -> Option<Source> needs { pad_io.xinput.XInput, pad_io.hi
     if !d.chatty() {
         let raw: [u8; 4096] = [0; 4096]
         let n = pad_io.hid.Hid.descriptor(h, mut raw)
-        if n > 0 && pad_core.describes_itself(d.vendor, d.product) { s.layout = pad_core.layout(raw[0..n.to_u64()]) }
+        if n > 0 && pad_core.describes_itself(d.vendor, d.product) {
+            s.layout = pad_core.layout(raw[0..n.to_u64()])
+            if d.family == .Generic && s.layout is .Some(_) { s.descriptor = std.enc.hex_str(raw[0..n.to_u64()]) }
+        }
         return .Some(s)
     }
     wake(d.family, h)
@@ -208,6 +213,9 @@ pub fn Source.poll(mut s: Source) -> Poll needs { pad_io.xinput.XInput, pad_io.h
     s.packet = got.packet
     .Reading { state: got.state, fresh }
 }
+
+/// Changes which button each number is.
+pub fn Source.number(mut s: Source, names: [pad_core.Button]) { s.names = names.to_vec() }
 
 pub fn Source.close(mut s: Source) needs { pad_io.hid.Hid } {
     if s.handle is .Some(h) { pad_io.hid.Hid.close(h) }

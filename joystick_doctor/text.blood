@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules, UsbPad
+    RemoveAllAsk, KeepRules, UsbPad, ButtonMap, ButtonMapWhat, UsualMap
 }
 
-pub const KEYS: [Key; 159] = [
+pub const KEYS: [Key; 162] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 159] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules, .UsbPad
+    .RemoveAllAsk, .KeepRules, .UsbPad, .ButtonMap, .ButtonMapWhat, .UsualMap
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -214,6 +214,9 @@ priv fn both(k: Key) -> (str, str) {
         .RemoveAllAsk => ("Every rule of this controller will be removed. Continue?", "Se quitarán todas las reglas de este mando. ¿Continuar?")
         .KeepRules => ("Keep the rules", "Conservar las reglas")
         .UsbPad => ("USB controller", "Mando USB")
+        .ButtonMap => ("Button map", "Mapa de botones")
+        .ButtonMapWhat => ("Generic controllers number their buttons in their own way. If the wrong ones light up, try another map.", "Los mandos genéricos numeran sus botones a su manera. Si se encienden los que no son, prueba con otro mapa.")
+        .UsualMap => ("Generic", "Genérico")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")

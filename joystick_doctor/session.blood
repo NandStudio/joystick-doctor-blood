@@ -91,6 +91,9 @@ pub struct Found {
     pub wanted: str = ""
     /// The `id` of the one being read.
     pub open: str = ""
+    /// What the pad being read says of itself, when its button map can be chosen.
+    pub descriptor: str = ""
+    pub board: pad_core.Board = .Usual
     /// Grows each time the list changes.
     pub changes: u32 = 0
 }
@@ -157,6 +160,7 @@ priv struct Reader {
     /// When to ask again the ones that did not answer, unless the list changes before.
     retry_ns: u64 = 0
     changes: u32 = 0
+    board: pad_core.Board = .Usual
 }
 
 priv const RETRY_NS: u64 = 3000000000
@@ -173,7 +177,7 @@ priv fn Reader.find(mut r: Reader, found: std.sync.Mutex<Found>, latest: std.syn
         if pad_io.source.open(d) is .Some(s) {
             r.source = s
             r.open = true
-            found.with { mut f => f.open = d.id() }
+            found.with { mut f => { f.open = d.id(); f.descriptor = r.source.descriptor.clone(); f.board = .Usual } }
             return
         }
     }
@@ -196,7 +200,7 @@ priv fn Reader.replaced(r: Reader, found: std.sync.Mutex<Found>) -> bool {
 priv fn Reader.leave(mut r: Reader, found: std.sync.Mutex<Found>, measuring: std.sync.Mutex<Measuring>) needs { pad_io.hid.Hid } {
     r.source.close()
     r = Reader {}
-    found.with { mut f => f.open = "" }
+    found.with { mut f => { f.open = ""; f.descriptor = "" } }
     measuring.with { mut v => v.cancel() }
 }
 
@@ -207,6 +211,8 @@ priv fn Reader.step(
     if r.idle % LOOK_EVERY == 0 {
         if r.replaced(found) { r.leave(found, measuring); r.find(found, latest) }
         if !r.open { r.find(found, latest) }
+        let board = found.with { mut f => f.board }
+        if board != r.board { r.board = board; r.source.number(board.buttons()) }
     }
     r.idle += 1
     if !r.open { return .None }
@@ -222,7 +228,6 @@ priv fn Reader.step(
     r.reads += 1
     let rate: Option<u32> = if now - r.second_ns >= 1000000000 { .Some(r.reads) } else { .None }
     if rate is .Some(_) { r.reads = 0; r.second_ns = now }
-    let s = r.source
     latest.with { mut v =>
         if !v.connected || fresh {
             v.gap_ns = if v.connected && r.last_ns != 0 { now - r.last_ns } else { 0 }
@@ -230,10 +235,10 @@ priv fn Reader.step(
             r.last_ns = now
         }
         v.state = state
-        v.family = s.family
-        v.slot = s.slot
-        v.vendor = s.vendor
-        v.product = s.product
+        v.family = r.source.family
+        v.slot = r.source.slot
+        v.vendor = r.source.vendor
+        v.product = r.source.product
         v.connected = true
         v.lost = false
         v.silent = false

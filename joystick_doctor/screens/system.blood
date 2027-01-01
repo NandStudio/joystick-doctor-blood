@@ -1,6 +1,6 @@
 namespace joystick_doctor.screens
 
-@derive(Copy, Eq) pub enum SystemMsg { Turn { on: bool }, Download { driver: pad_io.drivers.Driver } }
+@derive(Copy, Eq) pub enum SystemMsg { Turn { on: bool }, Number { board: pad_core.Board }, Download { driver: pad_io.drivers.Driver } }
 
 /// The drivers and the virtual controller as the window shows them.
 @derive(Copy)
@@ -10,6 +10,8 @@ pub struct System {
     pub wanted: bool = false
     pub status: joystick_doctor.session.OutputStatus = .Off
     pub hiding: joystick_doctor.hidhide.Hiding = .None
+    /// The button map of a generic pad. Nothing when the one being read needs none.
+    pub board: Option<pad_core.Board> = .None
 }
 
 pub fn System.on(s: System) -> bool { s.wanted || s.status is .On { .. } }
@@ -52,6 +54,19 @@ priv fn driver_card<Msg>(
     }
 }
 
+priv fn board_card<Msg>(mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, now: pad_core.Board, send: SystemMsg -> Msg) {
+    v.col("board", ui.Box { style: v.style(p.card()), gap: 10.0 }) { mut v =>
+        v.text("name", joystick_doctor.text.tr(l, .ButtonMap), v.style(p.strong()))
+        v.text("what", joystick_doctor.text.tr(l, .ButtonMapWhat), v.style(p.quiet()))
+        v.row("options", ui.Box { gap: 8.0 }) { mut v =>
+            for b in pad_core.BOARDS {
+                let name = match b { .Usual => joystick_doctor.text.tr(l, .UsualMap), .A1Wc => "DualShock 3 A1 WC", .DBlue => "DBlue" }
+                joystick_doctor.widgets.choice(mut v, p, b.id(), name, b == now, send(.Number { board: b }))
+            }
+        }
+    }
+}
+
 pub fn system<Msg>(
     mut v: ui.View<Msg>, p: joystick_doctor.theme.Palette, l: joystick_doctor.text.Lang, s: System
     now: joystick_doctor.session.Snapshot, send: SystemMsg -> Msg
@@ -80,6 +95,7 @@ pub fn system<Msg>(
                     v.describe_live_polite()
                 }
             }
+            if s.board is .Some(board) { board_card(mut v, p, l, board, send) }
             driver_card(mut v, p, l, .ViGEmBus, s.bus, send)
             driver_card(mut v, p, l, .HidHide, s.hide, send)
         }

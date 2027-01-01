@@ -1,0 +1,18 @@
+namespace pad_core
+
+test "a board is recognised only by its whole descriptor" {
+    provide { std.sys.SystemFs } {
+        // The first two cases are captures of these boards.
+        let cases = layout_cases()?
+        let a1wc = pad_core.fixture.bytes(cases[0].descriptor)
+        assert board_of(a1wc) == .A1Wc
+        assert board_of(pad_core.fixture.bytes(cases[1].descriptor)) == .DBlue
+        assert board_of(a1wc[0..a1wc.len() - 1]) == .Usual
+        assert board_of([]) == .Usual
+    }
+}
+
+test "every board can be saved by its name" {
+    for b in BOARDS { assert board_named(b.id()) == .Some(b) }
+    assert board_named("ps3") is .None
+}

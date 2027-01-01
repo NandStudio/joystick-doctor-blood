@@ -15,12 +15,23 @@ test "an unknown value falls back to its default and the rest stays" {
 test "the settings of the Python app are taken once" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("old")?
-        let before = "{\"language\":\"es\",\"theme\":\"contrast\",\"debug\":false}"
+        let before = "{\"language\":\"es\",\"theme\":\"contrast\",\"debug\":false,\"generic_maps\":{\"05010904\":\"dblue\",\"07\":\"other\"}}"
         std.sys.Fs.write_atomic("old\\settings.json", std.bytes.of_str(before))?
-        assert load("new", "old") == Prefs { language: .Es, theme: .Contrast }
+        assert load("new", "old") == Prefs { language: .Es, theme: .Contrast, boards: [Choice { descriptor: "05010904", board: .DBlue }] }
         save("new", Prefs { language: .En })?
         assert load("new", "old") == Prefs { language: .En }
         assert std.sys.Fs.read_text_os(std.path.OsPath.from_str("old\\settings.json"))? == before
         assert load("", "") == Prefs {}
     }
+}
+
+test "the button map of each pad is remembered and can change" {
+    let p = Prefs {}
+    p.choose("05", .A1Wc)
+    p.choose("06", .Usual)
+    p.choose("05", .DBlue)
+    let back = decode(encode(p))
+    assert back.board("05") == .Some(.DBlue)
+    assert back.board("06") == .Some(.Usual)
+    assert back.board("07") is .None
 }

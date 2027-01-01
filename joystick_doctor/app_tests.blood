@@ -565,3 +565,38 @@ test "the system screen says whether games still see the controller" {
     a.system.hiding = .Stuck
     assert sees(a).contains("may still be hidden")
 }
+
+test "the button map of a generic pad is found, can be changed and is remembered" {
+    provide { pad_io.drivers.Drivers, pad_io.clock.WallClock, std.sys.MemFs } {
+        let latest = std.sync.Mutex.new(open_pad())
+        let measuring = std.sync.Mutex.new(joystick_doctor.session.Measuring {})
+        let output = std.sync.Mutex.new(joystick_doctor.session.Output.new())
+        let found = std.sync.Mutex.new(joystick_doctor.session.Found {})
+        let cmds = ui.Cmds.new<Msg>()
+        let a = App { at: .System, folder: "data" }
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        let without = sees(a)
+        found.with { mut f => f.descriptor = "0501" }
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        let with = sees(a)
+        a.update(.System { msg: .Number { board: .A1Wc } }, latest, measuring, output, found, mut cmds)
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        let asked = found.with { mut f => f.board }
+        found.with { mut f => { f.descriptor = ""; f.board = .Usual } }
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        let gone = a.system.board
+        found.with { mut f => f.descriptor = "0501" }
+        a.update(.Tick, latest, measuring, output, found, mut cmds)
+        let again = found.with { mut f => f.board }
+        let _ = std.sync.Mutex.into_inner(move latest)
+        let _ = std.sync.Mutex.into_inner(move measuring)
+        let _ = std.sync.Mutex.into_inner(move output)
+        let _ = std.sync.Mutex.into_inner(move found)
+        assert !without.contains("Button map")
+        assert with.contains("Button map")
+        assert asked == .A1Wc
+        assert gone is .None
+        assert again == .A1Wc
+        assert joystick_doctor.prefs.load("data", "").board("0501") == .Some(.A1Wc)
+    }
+}
