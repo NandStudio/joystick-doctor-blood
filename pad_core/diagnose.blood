@@ -1,0 +1,123 @@
+namespace pad_core
+
+@derive(Copy, Eq, Show)
+pub enum Part { LeftStick, RightStick, LeftTrigger, RightTrigger }
+
+pub fn Part.short(p: Part) -> str {
+    match p { .LeftStick => "LS", .RightStick => "RS", .LeftTrigger => "LT", .RightTrigger => "RT" }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Measure { Nothing, LeftStick, RightStick, LeftRange, RightRange, LeftTrigger, RightTrigger }
+
+/// Where a stick sits when nobody touches it, and the dead zone that would hide it.
+@derive(Copy, Eq)
+pub struct RestPoint { pub x: f32, pub y: f32, pub deadzone: f32 }
+
+@derive(Copy, Eq)
+pub struct Score { pub measure: Measure, pub score: u32, pub rest: Option<RestPoint> = .None }
+
+@derive(Copy, Eq, Show)
+pub enum Advice {
+    RestAgain
+    NoChange
+    Deadzone { part: Part, percent: u32 }
+    Recenter { part: Part, offset: f32 }
+    ShortRange { part: Part, peak: f32 }
+    ShortTrigger { part: Part, peak: f32 }
+}
+
+pub struct Diagnosis { pub score: u32, pub scores: Vec<Score>, pub advice: Vec<Advice> }
+
+/// The position of one stick in a reading.
+pub fn Part.stick(p: Part, s: PadState) -> (f64, f64) {
+    if p == .RightStick { (s.rx.to_f64(), s.ry.to_f64()) } else { (s.lx.to_f64(), s.ly.to_f64()) }
+}
+
+pub fn Part.trigger(p: Part, s: PadState) -> f32 { if p == .RightTrigger { s.rt } else { s.lt } }
+
+/// Average position of a stick, and how much it shakes around it.
+pub fn steadiness(samples: [PadState], part: Part) -> (f64, f64, f64) {
+    if samples.len() == 0 { return (0.0, 0.0, 0.0) }
+    let n = samples.len().to_f64()
+    let sx: f64 = 0.0
+    let sy: f64 = 0.0
+    for s in samples {
+        let (x, y) = part.stick(s)
+        sx += x
+        sy += y
+    }
+    let mx = sx / n
+    let my = sy / n
+    let vx: f64 = 0.0
+    let vy: f64 = 0.0
+    for s in samples {
+        let (x, y) = part.stick(s)
+        vx += (x - mx) * (x - mx)
+        vy += (y - my) * (y - my)
+    }
+    (mx, my, std.f64.hypot(std.f64.sqrt(vx / n), std.f64.sqrt(vy / n)))
+}
+
+/// The farthest a stick got from the centre.
+pub fn stick_peak(samples: [PadState], part: Part) -> f64 {
+    let best: f64 = 0.0
+    for s in samples {
+        let (x, y) = part.stick(s)
+        best = std.f64.max(best, std.f64.hypot(x, y))
+    }
+    best
+}
+
+pub fn trigger_peak(samples: [PadState], part: Part) -> f32 {
+    let best: f32 = 0.0
+    for s in samples { best = std.f32.max(best, part.trigger(s)) }
+    best
+}
+
+// Halves round to the even number, as in Python, so both apps give the same score.
+priv fn whole(x: f64) -> u32 { std.f64.round_ties_even(std.f64.clamp(x, 0.0, 100.0)).to_u32() }
+
+pub fn analyze(rest: [PadState], motion: [PadState], triggers: [PadState]) -> Diagnosis {
+    if rest.len() == 0 {
+        return Diagnosis { score: 0, scores: [Score { measure: .Nothing, score: 0 }], advice: [.RestAgain] }
+    }
+    let scores: Vec<Score> = []
+    let advice: Vec<Advice> = []
+    let sticks: [(Part, Measure, Measure); 2] = [
+        (.LeftStick, .LeftStick, .LeftRange), (.RightStick, .RightStick, .RightRange)
+    ]
+    for (part, measure, _) in sticks {
+        let (x, y, noise) = steadiness(rest, part)
+        let offset = std.f64.hypot(x, y)
+        let deadzone = std.f64.clamp(offset + noise * 2.5 + 0.02, 0.04, 0.40)
+        let score = whole(100.0 - (offset * 180.0 + noise * 220.0))
+        scores.push(Score {
+            measure, score
+            rest: .Some(RestPoint { x: x.to_f32(), y: y.to_f32(), deadzone: deadzone.to_f32() })
+        })
+        if score < 80 {
+            advice.push(.Deadzone { part, percent: whole(deadzone * 100.0) })
+            if offset > 0.04 { advice.push(.Recenter { part, offset: offset.to_f32() }) }
+        }
+    }
+    if motion.len() > 0 {
+        for (part, _, measure) in sticks {
+            let peak = stick_peak(motion, part)
+            scores.push(Score { measure, score: whole(peak * 100.0) })
+            if peak < 0.85 { advice.push(.ShortRange { part, peak: peak.to_f32() }) }
+        }
+    }
+    if triggers.len() > 0 {
+        let pair: [(Part, Measure); 2] = [(.LeftTrigger, .LeftTrigger), (.RightTrigger, .RightTrigger)]
+        for (part, measure) in pair {
+            let peak = trigger_peak(triggers, part)
+            scores.push(Score { measure, score: whole(peak.to_f64() * 100.0) })
+            if peak.to_f64() < 0.9 { advice.push(.ShortTrigger { part, peak }) }
+        }
+    }
+    let total: f64 = 0.0
+    for s in scores { total += s.score.to_f64() }
+    if advice.len() == 0 { advice.push(.NoChange) }
+    Diagnosis { score: whole(total / scores.len().to_f64()), scores, advice }
+}

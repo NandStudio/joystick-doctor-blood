@@ -1,0 +1,72 @@
+namespace pad_core
+
+@derive(std.Json) priv struct ScoreRow { name: str, score: i64, hint: Option<f64>, x: Option<f64>, y: Option<f64> }
+@derive(std.Json) priv struct AdviceRow { key: str, name: str, value: f64 }
+@derive(std.Json) priv struct DiagnoseCase {
+    rest: Vec<Vec<f64>>
+    motion: Vec<Vec<f64>>
+    triggers: Vec<Vec<f64>>
+    score: i64
+    scores: Vec<ScoreRow>
+    advice: Vec<AdviceRow>
+}
+
+priv fn python_name(m: Measure) -> str {
+    match m {
+        .Nothing => "all", .LeftStick => "LS", .RightStick => "RS"
+        .LeftRange => "LS range", .RightRange => "RS range", .LeftTrigger => "LT", .RightTrigger => "RT"
+    }
+}
+
+priv fn python_advice(a: Advice) -> (str, str, f32) {
+    match a {
+        .RestAgain => ("rec_rest_again", "", 0.0)
+        .NoChange => ("rec_none", "", 0.0)
+        .Deadzone { part, percent } => ("rec_deadzone", part.short(), percent.to_f32())
+        .Recenter { part, offset } => ("rec_recenter", part.short(), offset)
+        .ShortRange { part, peak } => ("rec_range", part.short(), peak)
+        .ShortTrigger { part, peak } => ("rec_trigger", part.short(), peak)
+    }
+}
+
+test "the diagnosis agrees with the Python engine" {
+    provide { std.sys.SystemFs } {
+        let cases: Vec<DiagnoseCase> = std.json.decode<Vec<DiagnoseCase>>(pad_core.fixture.read("diagnose")?)?
+        assert cases.len() > 40
+        for c in cases {
+            let d = analyze(
+                pad_core.fixture.samples(c.rest), pad_core.fixture.samples(c.motion), pad_core.fixture.samples(c.triggers)
+            )
+            assert d.score.to_i64() == c.score
+            assert d.scores.len() == c.scores.len()
+            for i in 0..c.scores.len() {
+                let want = c.scores[i]
+                let got = d.scores[i]
+                assert python_name(got.measure) == want.name
+                assert got.score.to_i64() == want.score
+                if want.hint is .Some(hint) {
+                    let .Some(rest) = got.rest else { assert false; return }
+                    assert pad_core.fixture.close(rest.deadzone, hint)
+                    assert pad_core.fixture.close(rest.x, want.x ?? 9.0)
+                    assert pad_core.fixture.close(rest.y, want.y ?? 9.0)
+                } else {
+                    assert got.rest is .None
+                }
+            }
+            assert d.advice.len() == c.advice.len()
+            for i in 0..c.advice.len() {
+                let (key, name, value) = python_advice(d.advice[i])
+                assert key == c.advice[i].key
+                assert name == c.advice[i].name
+                assert pad_core.fixture.close(value, c.advice[i].value)
+            }
+        }
+    }
+}
+
+test "without rest samples the only advice is to start again" {
+    let d = analyze([], [PadState { lx: 1.0 }], [])
+    assert d.score == 0
+    assert d.advice.len() == 1
+    assert d.advice[0] == Advice.RestAgain
+}

@@ -1,0 +1,21 @@
+namespace pad_core.fixture
+
+/// A sample as the exporter writes it: six axes and the held buttons as bits.
+pub fn sample(r: [f64]) -> pad_core.PadState {
+    pad_core.PadState {
+        lx: r[0].to_f32(), ly: r[1].to_f32(), rx: r[2].to_f32(), ry: r[3].to_f32()
+        lt: r[4].to_f32(), rt: r[5].to_f32(), held: r[6].to_u32()
+    }
+}
+
+pub fn samples(rows: [Vec<f64>]) -> Vec<pad_core.PadState> {
+    let out: Vec<pad_core.PadState> = []
+    for r in rows { out.push(sample(r)) }
+    out
+}
+
+pub fn close(a: f32, b: f64) -> bool { std.f64.abs(a.to_f64() - b) < 0.00001 }
+
+pub fn read(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text_os(std.path.OsPath.from_str("fixtures/$name.json"))?
+}
