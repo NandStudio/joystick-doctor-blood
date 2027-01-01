@@ -27,10 +27,10 @@ pub enum Key {
     ProfileImported,
     Profile, ProfileDetail, ProfileLast, ProfileNone, MeasuredAt, NotMeasured, RuleCount, Export, ReportSaved, ReportFailed, Factory, FactoryWhat, FactoryAsk, FactoryDo, FactoryKeep, FactoryDone,
     Settings, SettingsDetail, Language, LikeWindows, Theme, Light, Dark, Contrast, Files, OpenFolder, SettingsUnsaved, FolderFailed,
-    RemoveAllAsk, KeepRules
+    RemoveAllAsk, KeepRules, UsbPad
 }
 
-pub const KEYS: [Key; 158] = [
+pub const KEYS: [Key; 159] = [
     .Diagnosis, .Pad, .NoneYet, .WaitingPad
     .NoPad, .ConnectPad, .Lost, .PlugBack, .Silent, .SilentWhy, .PadName, .TwelveSeconds
     .KeepStill, .FullCircles, .FullTriggers, .SecondsLeft
@@ -54,7 +54,7 @@ pub const KEYS: [Key; 158] = [
     .ProfileImported,
     .Profile, .ProfileDetail, .ProfileLast, .ProfileNone, .MeasuredAt, .NotMeasured, .RuleCount, .Export, .ReportSaved, .ReportFailed, .Factory, .FactoryWhat, .FactoryAsk, .FactoryDo, .FactoryKeep, .FactoryDone,
     .Settings, .SettingsDetail, .Language, .LikeWindows, .Theme, .Light, .Dark, .Contrast, .Files, .OpenFolder, .SettingsUnsaved, .FolderFailed,
-    .RemoveAllAsk, .KeepRules
+    .RemoveAllAsk, .KeepRules, .UsbPad
 ]
 
 priv fn both(k: Key) -> (str, str) {
@@ -213,6 +213,7 @@ priv fn both(k: Key) -> (str, str) {
         .FolderFailed => ("Windows could not open the folder.", "Windows no pudo abrir la carpeta.")
         .RemoveAllAsk => ("Every rule of this controller will be removed. Continue?", "Se quitarán todas las reglas de este mando. ¿Continuar?")
         .KeepRules => ("Keep the rules", "Conservar las reglas")
+        .UsbPad => ("USB controller", "Mando USB")
         .Up => ("D-pad up", "Arriba")
         .Down => ("D-pad down", "Abajo")
         .Left => ("D-pad left", "Izquierda")
@@ -233,7 +234,7 @@ pub fn pad_name(l: Lang, f: pad_core.Family, slot: u32, own: str) -> str {
     if !own.is_empty() { return own.clone() }
     match f {
         .Xbox => tr_value(l, .PadName, "${slot + 1}")
-        .DualShock3 => "DualShock 3", .DualShock4 => "DualShock 4", .DualSense => "DualSense", .SwitchPro => "Switch Pro Controller"
+        .DualShock3 => "DualShock 3", .DualShock4 => "DualShock 4", .DualSense => "DualSense", .SwitchPro => "Switch Pro Controller", .Generic => tr(l, .UsbPad)
     }
 }
 

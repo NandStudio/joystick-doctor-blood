@@ -32,7 +32,7 @@ priv const SWAPPED: [(pad_core.Button, pad_core.Button); 4] = [(.A, .B), (.B, .A
 /// The letter at the place where an Xbox controller has `b`. Nothing when the button has a shape.
 priv fn letter(f: pad_core.Family, b: pad_core.Button, name: str) -> str {
     match f {
-        .Xbox => name.clone()
+        .Xbox | .Generic => name.clone()
         .DualShock3 | .DualShock4 | .DualSense => ""
         .SwitchPro => {
             for pair in SWAPPED { if pair.0 == b { return pair.1.name() } }

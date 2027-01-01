@@ -19,14 +19,14 @@ pub struct Device {
 /// Tells apart two controllers of the same model.
 pub fn Device.id(d: Device) -> str { if d.path.is_empty() { "xinput:${d.slot}" } else { d.path.clone() } }
 
-/// The HID devices this app reads by itself. The Xbox ones come through XInput.
+/// The HID devices this app reads by itself. The ones Windows marks with `ig_` come through XInput.
 pub fn known(all: [pad_io.hid.HidInfo]) -> Vec<Device> {
     let out: Vec<Device> = []
     for d in all {
-        if pad_core.family_of(d.vendor, d.product) is .Some(family) {
-            let name = if family == .DualShock3 && d.vendor != 0x054C { d.name.clone() } else { "" }
-            out.push(Device { family, vendor: d.vendor, product: d.product, path: d.path.clone(), name })
-        }
+        if d.path.lower().contains("ig_") { continue }
+        let family = pad_core.family_of(d.vendor, d.product)
+        let name = if family == .Generic || (family == .DualShock3 && d.vendor != 0x054C) { d.name.trim().clone() } else { "" }
+        out.push(Device { family, vendor: d.vendor, product: d.product, path: d.path.clone(), name })
     }
     out
 }
@@ -89,6 +89,13 @@ priv const MOST_WAITING: u64 = 128
 priv fn parse(mut s: Source, d: [u8], at_ns: u64) -> Option<pad_core.PadState> {
     match s.family {
         .Xbox => .None
+        .Generic => {
+            if s.layout is .Some(l) && !pad_core.is_x360(d) {
+                let got = pad_core.parse_layout(d, l, s.last, mut s.shared, s.names, at_ns)
+                if got is .Some(_) { return got }
+            }
+            pad_core.parse_generic(d, s.vendor, s.product, mut s.shared, at_ns)
+        }
         .DualShock3 => {
             if s.vendor == 0x054C { return pad_core.parse_ds3(d, at_ns) }
             if pad_core.is_ps1_adapter(s.vendor, s.product) { return s.ports.take(d, at_ns) }
@@ -117,7 +124,7 @@ priv fn padded(head: [u8]) -> [u8; 64] {
 priv fn wake(f: pad_core.Family, h: pad_io.hid.Handle) needs { pad_io.hid.Hid } {
     let data: [u8; 128] = [0; 128]
     match f {
-        .Xbox => { }
+        .Xbox | .Generic => { }
         .DualShock3 => { let _ = pad_io.hid.Hid.order(h, pad_core.DS3_START) }
         .DualShock4 => { data[0] = 0x02; let _ = pad_io.hid.Hid.feature(h, mut data) }
         .DualSense => { data[0] = 0x05; let _ = pad_io.hid.Hid.feature(h, mut data) }
@@ -150,7 +157,7 @@ pub fn open(d: Device) -> Option<Source> needs { pad_io.xinput.XInput, pad_io.hi
     if !d.chatty() {
         let raw: [u8; 4096] = [0; 4096]
         let n = pad_io.hid.Hid.descriptor(h, mut raw)
-        if n > 0 { s.layout = pad_core.layout(raw[0..n.to_u64()]) }
+        if n > 0 && pad_core.describes_itself(d.vendor, d.product) { s.layout = pad_core.layout(raw[0..n.to_u64()]) }
         return .Some(s)
     }
     wake(d.family, h)

@@ -255,6 +255,42 @@ def main(source, out):
             answer = row(ds3.parse_ps1_usb(data)) if size > 5 else None
             yield {"family": "ps1", "data": list(data), "out": answer}
 
+    def generic_cases():
+        from engine.device import hid_generic
+
+        for i in range(600):
+            size = rng.choice((1, 5, 6, 7, 8, 8, 9, 9, 10, 12, 15, 20))
+            data = bytearray(rng.randrange(256) for _ in range(size))
+            kind = i % 6
+            # The engine fails on an F310 report that ends before its sticks do.
+            if kind == 1 and size < 8:
+                continue
+            vendor, product = {0: (0x046D, 0xC216), 1: (0x046D, 0xC21D)}.get(kind, (1, 1))
+            if kind == 2 and size >= 14:
+                data[:2] = 0x00, 0x14
+            if kind in (1, 3) and size >= 8:
+                for k in (1, 3, 5, 7):
+                    data[k] = data[k - 1]
+                if size >= 10:
+                    data[8:10] = rng.choice((0, 3, 4500, 31500, 36000, 0x8000, 0xFFFF)).to_bytes(2, "little")
+            if kind in (0, 4, 5) and rng.random() < 0.5:
+                data[0] = 1
+            if kind >= 4 and size >= 9:
+                at = data[0] == 1
+                data[4 + at] = rng.choice((0, 7, 15, 120, 128, 200))
+                data[5 + at] = rng.choice((0, 4, 90))
+                data[6 + at] = rng.choice((0, 5, 8, 15, 128))
+            mode = {"kind": rng.choice((None, None, "split"))}
+            shared = mode["kind"] is not None
+            answer = hid_generic.parse_report(bytes(data), state.DeviceIdentity(vendor, product, "hid_generic", "", ""), mode)
+            values = row(answer)
+            # Everywhere else the engine gives the negative side its own scale.
+            if hid_generic._is_x360_report(bytes(data)):
+                for k in range(4):
+                    raw = int.from_bytes(data[6 + 2 * k:8 + 2 * k], "little", signed=True)
+                    values[k] = raw / (32768 if raw < 0 else 32767)
+            yield {"vendor": vendor, "product": product, "data": list(data), "shared": shared, "after": mode["kind"] is not None, "out": values}
+
     def layout_cases():
         """Descriptors with the readings they give, one after another, since a short report keeps what came before."""
         from engine.device import hid_generic, hid_util
@@ -352,6 +388,7 @@ def main(source, out):
         ("remap", remap_cases()),
         ("hid", hid_cases()),
         ("layout", layout_cases()),
+        ("generic", generic_cases()),
     ):
         lines = ",\n".join(json.dumps(c, separators=(",", ":")) for c in cases)
         (out / f"{name}.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")

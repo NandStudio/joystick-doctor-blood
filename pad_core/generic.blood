@@ -1,0 +1,104 @@
+namespace pad_core
+
+priv const LOGITECH: u32 = 0x046D
+priv const F310: u32 = 0xC21D
+priv const LOGITECH_BUTTONS: [Button; 8] = [.Lb, .Rb, .Lt, .Rt, .Back, .Start, .Ls, .Rs]
+
+priv fn is_dual_action(vendor: u32, product: u32) -> bool {
+    vendor == LOGITECH && (product == 0xC216 || product == 0xC218 || product == 0xC219)
+}
+
+/// Logitech pads say less in their descriptor than what is known about them.
+pub fn describes_itself(vendor: u32, product: u32) -> bool { !is_dual_action(vendor, product) && !(vendor == LOGITECH && product == F310) }
+
+/// The report that an Xbox 360 controller sends by USB: two bytes more in front of what XInput gives.
+priv fn parse_x360(d: [u8], at_ns: u64) -> PadState {
+    from_xinput(XPacket { buttons: item(d[2..4]).to_u16(), lt: d[4], rt: d[5], lx: i16_at(d, 6), ly: i16_at(d, 8), rx: i16_at(d, 10), ry: i16_at(d, 12) }, at_ns)
+}
+
+priv fn i16_at(d: [u8], at: u64) -> i16 { signed(item(d[at..at + 2]), 16).to_i16() }
+
+priv fn sticks(d: [u8], at_ns: u64) -> PadState {
+    PadState { lx: axis_u8(d[0]), ly: -axis_u8(d[1]), rx: axis_u8(d[2]), ry: -axis_u8(d[3]), at_ns }
+}
+
+priv fn without_id(d: [u8]) -> Vec<u8> { if d.len() > 8 && d[0] == 0x01 { d[1..d.len()].to_vec() } else { d.to_vec() } }
+
+priv fn parse_dual_action(all: [u8], at_ns: u64) -> PadState {
+    // Some of its reports have a number first, and then the direction pad is at byte 5.
+    let numbered = all.len() >= 7 && all[0] == 0x01 && (all[5] & 0xF <= 8 || all[5] & 0xF == 0xF)
+    let d = if numbered { all[1..all.len()].to_vec() } else { without_id(all) }
+    if d.len() < 6 { return PadState { at_ns } }
+    let s = sticks(d, at_ns)
+    s.held = hat_bits(d[4])
+    for pair in [(0x10u8, Button.X), (0x20, .A), (0x40, .B), (0x80, .Y)] { if d[4] & pair.0 != 0 { s.held |= pair.1.bit() } }
+    for i in 0..8 { s.set(LOGITECH_BUTTONS[i], d[5].to_u32() >> i.to_u32() & 1 != 0) }
+    s
+}
+
+/// Axes of one byte that come twice, as an F310 sends them.
+priv fn parse_twice(d: [u8], at_ns: u64) -> PadState {
+    if d.len() < 8 { return PadState { at_ns } }
+    let s = PadState { lx: axis_u8(d[0]), ly: -axis_u8(d[2]), rx: axis_u8(d[4]), ry: -axis_u8(d[6]), at_ns }
+    press(mut s, d, 10, USUAL_BUTTONS)
+    if d.len() >= 10 {
+        // The direction is a number from 0 to 7 or an angle in hundredths of a degree.
+        let angle = d[8].to_u32() | d[9].to_u32() << 8
+        if angle <= 8 { s.held |= hat_bits(angle.to_u8()) } else if angle % 4500 == 0 && angle <= 31500 { s.held |= hat_bits((angle / 4500).to_u8()) }
+    }
+    s
+}
+
+priv fn is_hat(v: u8) -> bool { v <= 8 || v == 15 }
+
+/// Two triggers, or both on the first byte when it rests in the middle and the second says nothing.
+priv fn pull(mut s: PadState, one: u8, two: u8, mut shared: bool) {
+    if two <= 8 {
+        let axis = axis_u8(one)
+        if std.f32.abs(axis) <= NEAR_MIDDLE { shared = true }
+        if shared {
+            let (lt, rt) = split(axis)
+            s.lt = lt
+            s.rt = rt
+            return
+        }
+    }
+    s.lt = trigger_u8(one)
+    s.rt = trigger_u8(two)
+}
+
+/// The usual order of bytes: sticks, perhaps triggers, direction pad and buttons.
+priv fn parse_plain(all: [u8], mut shared: bool, at_ns: u64) -> PadState {
+    let d = without_id(all)
+    let s = if d.len() >= 4 { sticks(d, at_ns) } else { PadState { at_ns } }
+    if d.len() < 5 { return s }
+    let hat_after = d.len() >= 7 && is_hat(d[6])
+    // Once byte 4 is known to carry the triggers, a small value there is not a direction.
+    if shared || (d.len() >= 8 && !is_hat(d[4]) && hat_after) {
+        pull(mut s, d[4], if d.len() > 5 { d[5] } else { 0 }, mut shared)
+        if hat_after {
+            press(mut s, d, 7, USUAL_BUTTONS)
+            s.held |= hat_bits(d[6])
+        }
+        return s
+    }
+    if d.len() < 6 { return s }
+    if is_hat(d[4]) {
+        press(mut s, d, 5, USUAL_BUTTONS)
+        s.held |= hat_bits(d[4])
+    } else { pull(mut s, d[4], d[5], mut shared) }
+    s
+}
+
+/// Reads a pad that does not describe its reports, or one known better than its descriptor.
+pub fn parse_generic(d: [u8], vendor: u32, product: u32, mut shared: bool, at_ns: u64) -> Option<PadState> {
+    if d.len() == 0 { return .None }
+    if is_x360(d) { return .Some(parse_x360(d, at_ns)) }
+    if is_dual_action(vendor, product) { return .Some(parse_dual_action(d, at_ns)) }
+    if (vendor == LOGITECH && product == F310) || (d.len() >= 8 && d[0] == d[1] && d[2] == d[3] && d[4] == d[5] && d[6] == d[7]) {
+        return .Some(parse_twice(d, at_ns))
+    }
+    .Some(parse_plain(d, mut shared, at_ns))
+}
+
+pub fn is_x360(d: [u8]) -> bool { d.len() >= 14 && d[0] == 0x00 && d[1] == 0x14 }

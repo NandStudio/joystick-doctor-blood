@@ -1,0 +1,30 @@
+namespace pad_core
+
+@derive(std.Json) priv struct GenericCase { vendor: u32, product: u32, data: Vec<u64>, shared: bool, after: bool, out: Vec<f64> }
+
+test "generic pads are read as the Python engine does" {
+    provide { std.sys.SystemFs } {
+        let cases = std.json.decode<Vec<GenericCase>>(pad_core.fixture.read("generic")?)?
+        assert cases.len() == 569
+        for c in cases {
+            let shared = c.shared
+            let .Some(s) = parse_generic(pad_core.fixture.bytes(c.data), c.vendor, c.product, mut shared, 0) else { assert false; continue }
+            assert pad_core.fixture.agrees(s, c.out)
+            assert shared == c.after
+        }
+    }
+}
+
+test "any report of any size is safe to read" (seed: u64, mut t: std.Tape) {
+    for _ in 0..20 {
+        let d: Vec<u8> = []
+        for _ in 0..t.pick(20) { d.push(t.pick(256).to_u8()) }
+        for id in [(0x046Du32, 0xC216u32), (0x046D, 0xC21D), (1, 1)] {
+            let shared = t.pick(2) == 1
+            assert parse_generic(d, id.0, id.1, mut shared, 0) is .None == (d.len() == 0)
+        }
+        let _ = parse_ds3(d, 0)
+        let _ = parse_ps1(d, 0)
+        let _ = parse_clone(d, USUAL_BUTTONS, 0)
+    }
+}

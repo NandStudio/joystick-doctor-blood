@@ -24,8 +24,8 @@ Una app de Windows que revisa un mando, lo corrige y entrega a los juegos la ver
 
 ## Límites conocidos
 
-- Lee mandos de Xbox y otros que usan XInput, el DualShock 4, el DualSense y el Switch Pro Controller. El DualShock 3 y los genéricos que admite la app de Python aún no están portados.
-- Los mandos de PlayStation y Switch se probaron con reportes generados y un DualShock 4 virtual, todavía no con mandos reales.
+- Lee mandos de Xbox y otros que usan XInput, el DualShock 3, el DualShock 4, el DualSense, el Switch Pro Controller y mandos USB genéricos.
+- Los mandos de PlayStation, Switch y genéricos se probaron con reportes generados, un DualShock 4 virtual y reportes capturados de dos mandos genéricos. Ninguno se probó conectado todavía.
 - Ocultar con HidHide se probó con un DualShock 4 virtual, todavía no con un mando real ni con uno de Xbox.
 - Dos mandos del mismo modelo comparten perfil.
 - Hasta ahora se ha probado con un mando virtual, no con uno real.

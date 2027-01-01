@@ -24,8 +24,8 @@ A Windows app that checks a game controller, corrects it, and hands games the co
 
 ## Known limits
 
-- It reads Xbox controllers and others that use XInput, the DualShock 4, the DualSense and the Switch Pro Controller. The DualShock 3 and the generic ones that the Python app supports are not ported yet.
-- The PlayStation and Switch controllers were tested with generated reports and a virtual DualShock 4, not yet with real ones.
+- It reads Xbox controllers and others that use XInput, the DualShock 3, the DualShock 4, the DualSense, the Switch Pro Controller and generic USB controllers.
+- The PlayStation, Switch and generic controllers were tested with generated reports, a virtual DualShock 4 and reports captured from two generic controllers. None was tried connected yet.
 - Hiding with HidHide was tested with a virtual DualShock 4, not yet with a real controller or an Xbox one.
 - Two controllers of the same model share a profile.
 - So far it has been tested with a virtual controller, not with a real one.

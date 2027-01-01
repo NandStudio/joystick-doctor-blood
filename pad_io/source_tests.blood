@@ -1,14 +1,17 @@
 namespace pad_io.source
 
-test "only the controllers with a reader are offered and equal ones stay apart" {
+test "controllers that XInput reads are left to it and equal ones stay apart" {
     let found = known([
         pad_io.hid.HidInfo { vendor: 0x054C, product: 0x09CC, path: "a" }
-        pad_io.hid.HidInfo { vendor: 0x046D, product: 0xC21D, path: "b" }
+        pad_io.hid.HidInfo { vendor: 0x046D, product: 0xC21D, path: "hid#vid_046d&pid_c21d&IG_00#b" }
+        pad_io.hid.HidInfo { vendor: 0x0079, product: 0x0006, path: "d", name: "USB Joystick" }
         pad_io.hid.HidInfo { vendor: 0x054C, product: 0x09CC, path: "c" }
     ])
-    assert found.len() == 2
+    assert found.len() == 3
     assert found[0].family == .DualShock4
-    assert found[0].id() != found[1].id()
+    assert found[1].family == .Generic
+    assert found[1].name == "USB Joystick"
+    assert found[0].id() != found[2].id()
     assert Device { slot: 2 }.id() == "xinput:2"
 }
 

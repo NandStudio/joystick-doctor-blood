@@ -3,7 +3,7 @@ namespace joystick_doctor.text
 /// A name that is a word in both languages, or nothing when it is only a mark on the button.
 priv fn word(f: pad_core.Family, b: pad_core.Button) -> Option<(str, str)> {
     match f {
-        .Xbox => .None
+        .Xbox | .Generic => .None
         .DualShock3 | .DualShock4 | .DualSense => match b {
             .A => .Some(("Cross", "Equis")), .B => .Some(("Circle", "Círculo"))
             .X => .Some(("Square", "Cuadrado")), .Y => .Some(("Triangle", "Triángulo"))
@@ -15,7 +15,7 @@ priv fn word(f: pad_core.Family, b: pad_core.Button) -> Option<(str, str)> {
 
 priv fn printed(f: pad_core.Family, b: pad_core.Button) -> str {
     match f {
-        .Xbox => b.name()
+        .Xbox | .Generic => b.name()
         .DualShock3 | .DualShock4 | .DualSense => match b {
             .Lb => "L1", .Rb => "R1", .Lt => "L2", .Rt => "R2", .Ls => "L3", .Rs => "R3", .Guide => "PS"
             .Start => if f == .DualShock3 { "Start" } else { "Options" }
